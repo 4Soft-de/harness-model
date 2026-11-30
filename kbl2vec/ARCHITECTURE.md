@@ -233,7 +233,11 @@ sequenceDiagram
 
 **The `Result` is part of the public contract.** Besides the converted model and the comments, `Result` deliberately
 exposes the complete `EntityMapping` (source object → target object(s)), so that callers can trace where a target
-element came from and run their own completeness analyses.
+element came from and run their own completeness analyses. The **order** of its entries is *not* part of that
+contract: it happens to be the Phase-1 processing order, but for the result the processing order is irrelevant, and
+promising it would be over-specification. Callers must not rely on it. Internally, however, the insertion order of
+the keys *is* relied upon — `DeterministicXmlIdGenerator` keeps the first source per deduplicated target (section 10)
+— so the multimap must stay insertion-ordered (`linkedHashKeys()`).
 
 ---
 
@@ -439,7 +443,12 @@ That is: at finishing time it is guaranteed that all target elements are present
   multiple targets of the same type (potentially ambiguous later resolution).
 
 The exact-class fallback only helps when one source is mapped to a class `X` *and* to a subclass of `X` and the
-linker asks for `X`; it does not disambiguate two sibling classes asked for by their common supertype.
+linker asks for `X`; it does not disambiguate two sibling classes asked for by their common supertype. That is exactly
+the case it was added for: unspecific KBL parts (accessories, co-pack parts) are mapped to the generic
+`VecPartOrUsageRelatedSpecification` — the counterpart of e.g. `VecConnectorHousingSpecification` for a connector
+housing — and, like every part, also to subclasses of it such as `VecGeneralTechnicalPartSpecification`. A role
+linking to `VecPartOrUsageRelatedSpecification` would be ambiguous with `isInstance` alone; the exact-class match
+selects the generic specification.
 
 **Why fail-fast.** Fail-fast is one of the main benefits of the architecture, and it is deliberate. Phase 1 must
 create every element that is referenced; if a linker does not find its target in Phase 2, Phase 1 forgot something.
@@ -456,9 +465,10 @@ class is sufficient for that. No business key is needed.
 required another link to be set first. The general `Finisher` interface (and `withFinisher`) is anticipated
 flexibility without a current use: it is meant for work other than linking that needs a fully built target tree, for
 example a sum field on a parent that cannot be computed from the source. No such finisher exists today;
-`LinkingFinisher` is the only implementation. A third phase would only become necessary for finishers that depend on
-links set by other finishers — whether that would rather be a post-processor over the finished model is undecided
-(section 21).
+`LinkingFinisher` is the only implementation. Work that depends on links set by other finishers goes into a
+**post-processor** over the finished model: the API user defines the order of post-processors explicitly, so it stays
+deterministic. A third phase needs a very well-argued reason — once finishers are stacked on finishers, a third phase
+invites a fourth and a fifth.
 
 ---
 
@@ -578,10 +588,13 @@ downstreams/linkers on the builder. Applied via `builder.withFragment(...)`. Exa
   each. → Behavior is driven by **KBL capability interfaces** rather than by inheritance.
 
 There are **several `Fragments` classes** (a global one under `transform/`, plus package-local ones e.g. under
-`components/common/`) that call each other — this is how shared mapping knowledge is layered. There is also one
-abstract base transformer (`AbstractSegmentLocationTransformer`). No rule has been stated for when to use a fragment
-versus a base class, or for when a fragment belongs into the global versus a package-local `Fragments` class
-(section 21).
+`components/common/`) that call each other — this is how shared mapping knowledge is layered.
+
+**Fragment or base class.** Fragments are the default: they add to a transformer that otherwise writes its own
+`transform()`, and they combine freely. An abstract base transformer is only used when several transformers share the
+whole `transform()` flow and differ only in steps (template method) — today `AbstractSegmentLocationTransformer`.
+Fragments used across target domains go into the global `transform/Fragments`; fragments used within one domain go
+into a package-local `Fragments` class.
 
 ### `Converter<S,D>` + `ConverterRegistry`
 
@@ -677,6 +690,11 @@ could simply get arbitrary IDs and would only lose this debugging traceability.
 of the result it is probably irrelevant. Determinism comes from the FIFO queues, from sorting KBL back-references
 (checklist item 4), and from the ID scheme above. Counter-based IDs, collision suffixes and `getNewId()` values depend
 on the processing order, so adding an element can shift them for everything processed afterwards. This is accepted.
+IDs derived from source elements do not shift at all. The fallback counter of `ModelClassXmlIdGenerator` is a single
+counter across *all* classes (the class only goes into the prefix), so one added element shifts every counter-based
+ID after it; counters per context (per class, per parent element, …) would confine the shift to that context.
+Normalising IDs in the snapshot comparison was considered and rejected: renumbering by document order would
+reintroduce exactly the document-wide shift the deterministic generator removes.
 For productive use a domain-specific identifier scheme may be preferable — e.g. a terminal without a KBL ID could be
 identified by connector and cavity instead of `GenericIdentifier-<n>` — and can be applied by a post-processor without
 touching the converter.
@@ -762,7 +780,10 @@ flowchart LR
 **Diagnostic channels.** Errors surface as exceptions carrying the `TransformationStackTrace`. Non-fatal findings go
 into XML comments on the result (`withComment`, `Result.comments`) — their audience is **developers** — or into the
 `TRANSFORMATION_LOG` logger. There is no structured channel through which an embedding application can collect
-warnings (section 17).
+warnings — it can only attach an appender and parse free text, without severity, code or the affected element. A need
+for such a channel is likely; candidate shapes are a list of findings in `Result` (severity, message, source and
+target element, filled via the context) or SLF4J markers/MDC on the existing log calls. The shape is open
+(section 21).
 
 ---
 
@@ -873,7 +894,27 @@ inventory of what a KBL type can carry, and `components/common/Fragments` alread
 **7. Formulate linker queries so that every returned source has a target.** A missing target aborts the conversion
 (section 5). If a reference must be dropped, drop it in the query — never rely on the target being absent.
 
-**8. Test it.** Add a unit test next to the transformer using `TestConversionOrchestrator` with
+**8. Check the VEC implementation guidelines, not just the XSD.** The schema allows many structures where the
+guidelines prescribe one (e.g. which role a module references, `Content=Assembly` on assembly structures, one
+`VariantConfiguration` per distinct expression, virtual connectors). Schema-valid output can still be wrong.
+
+**9. Check the KBL cardinality, too.** Do not assume an optional source element is present — a missing harness, a 2D
+transformation in a 3D file or an unexpected optional reference is legal KBL and must not crash the conversion. The
+KBL schemas under `kbl/*/src/` are the source of truth, as the VEC XSD is for the target (item 3).
+
+**10. Never reduce cardinality silently.** If several source values meet a single target value, do not keep "the
+first" or "the last" implicitly. Map all of them where the target allows it, otherwise drop explicitly and emit a
+warning.
+
+**11. Do not hard-code what the libraries or the configuration provide.** Take version constants from the model
+library (e.g. `Version.VERSION` for the VEC version) and defaults from `ConversionProperties`, not from literals in a
+transformer.
+
+**12. Keep dialect knowledge out of transformers.** A transformer implements the generic semantics of the source
+format. Interpreting values the way one particular data producer uses them belongs into a pre-processor (section 10)
+or outside the converter.
+
+**13. Test it.** Add a unit test next to the transformer using `TestConversionOrchestrator` with
 `addMockMapping` for every reference (section 15.1), then regenerate the end-to-end snapshots and review the
 diff (section 15.2). Do not hand-write the license header — the build adds it.
 
@@ -1024,7 +1065,7 @@ Short ADR-style records. "Deliberate" means the decision was taken consciously f
 - **Context:** One source yields several targets; the linker states which one it means.
 - **Consequences:** Two targets of the same class for one source are ambiguous and fail at linking. An exact-class
   fallback handles class/subclass pairs only.
-- **Deliberate** (the exact-class fallback: motivating case unknown, section 21).
+- **Deliberate**, including the exact-class fallback (generic part specification next to its subclasses, section 5).
 
 ### 16.5 Target-driven, self-expanding graph without a central mapping list
 
@@ -1083,8 +1124,17 @@ Short ADR-style records. "Deliberate" means the decision was taken consciously f
 
 - **Decision:** `transform/` grouped by target domain; fragments and capability interfaces for reuse, one abstract base
   class.
-- **Incidental in detail:** the layout grew by hand and is not fully consistent; there is no stated rule for fragment
-  versus base class.
+- **Rule:** fragments by default; a base class only for a shared `transform()` flow; global `Fragments` across target
+  domains, package-local within one (section 8). **Deliberate.**
+- **Incidental in detail:** the package layout grew by hand and is not fully consistent.
+
+### 16.13 Further work after the finished model goes into post-processors
+
+- **Decision:** Work that needs links set by finishers is done by post-processors, not by a third phase.
+- **Context:** Post-processors run in an order the API user defines, which keeps it deterministic. Stacked finishers
+  would lead from a third phase to a fourth and a fifth.
+- **Consequences:** A third phase requires a very well-argued reason.
+- **Deliberate.**
 
 ---
 
@@ -1115,8 +1165,21 @@ Short ADR-style records. "Deliberate" means the decision was taken consciously f
 
 - **Parallel processing.** Not deliberately excluded, not tested. Phase-1 transformers are local enough that they
   should be parallelisable; whether that pays off is unknown. Phase 2 would need additional precautions. The
-  `ConcurrentLinkedQueue`s do not make the engine thread-safe — it is single-threaded today, and the registry's
-  instance cache is a plain `HashMap`.
+  `ConcurrentLinkedQueue`s do not make the engine thread-safe — it is single-threaded today.
+- **Sharing one converter between threads.** Each `convert()` call has its own orchestrator, context and mapping, and
+  transformers are stateless; the only shared mutable state is the registry's lazily filled instance cache, a plain
+  `HashMap`. **Use one `KblToVecConverter` instance per thread** — creating one is cheap (the scan takes
+  milliseconds). Making a shared instance thread-safe (a concurrent map or eager instantiation) is the intended
+  direction, but untested; it becomes a priority if the memory of one converter per thread turns into a problem.
+
+### Measured size and performance
+
+A production-size KBL of a large harness (about 20 MB, about 185,000 `EntityMapping` entries) converts in about one
+second (JDK 25, single-threaded, excluding writing the XML) and keeps about 105 MB live for source model, target model
+and mapping together; it still converts in a 160 MB heap, though more slowly because of garbage collection. The largest
+sample file (1.8 MB, about 20,000 entries) converts in 0.1–0.4 s with about 15 MB live. Growth is roughly linear in the
+model size — the limit is the heap holding source, target and mapping at once, not the processing time. No hard limit
+is known.
 
 ### Known limitations and issues
 
@@ -1130,8 +1193,8 @@ Short ADR-style records. "Deliberate" means the decision was taken consciously f
 - Two targets of the same type for one source cannot be linked. A linker resolution strategy (link all, or select one
   by a criterion) has been considered but not implemented, as it has not been needed.
 - No structured channel for warnings to an embedding application; XML comments are aimed at developers and the
-  `TRANSFORMATION_LOG` is unstructured.
-- Runtime and memory for large models have not been measured.
+  `TRANSFORMATION_LOG` is unstructured (section 12).
+- Counter-based XML IDs use one global counter, so an added element shifts all counter-based IDs after it (section 10).
 - Completeness of the conversion is not tested; content tests on the target model are missing. Not every transformer
   has a unit test.
 - `TestConversionOrchestrator` registers the `TransformationResult` instead of the element in the mapping
@@ -1149,8 +1212,10 @@ the same ideas. It is deliberately generic.
 The concepts carry over unchanged: two phases, target-driven self-expansion with `withDownstream`/`withLinker`,
 immediate attachment via accumulators, `EntityMapping` as a source→target multimap with type-driven unique
 resolution, fail-fast linking, deduplication for uplifted values, the `TransformationStackTrace`, pre-/post-processors
-and the wiring-only unit test engine. For the reverse direction (VEC → X), reusing the same `core` is the working
-hypothesis, but it has not been thought through (section 21).
+and the wiring-only unit test engine. This includes the reverse direction (VEC → X): thinking from the target
+remains valid there, because it is **requirements-driven** (what does the other side need?) rather than
+**availability-driven** (where can everything I have be put?). Reusing the same `core` is the working hypothesis; no
+such converter has been built yet.
 
 ### What is model-specific today
 
@@ -1175,8 +1240,12 @@ Before reusing the code (copy or extracted module), cut the couplings listed in 
 - **Failure mode.** The framework is fail-fast by design. A converter that needs to deliver partial results despite
   errors would contradict 16.3 and should be designed consciously, not added as a lenient linker.
 - **Direction.** When VEC is the source, the source is more structured and more reference-based than the target
-  (information emerges from reference chains), i.e. the opposite of KBL→VEC. How target-driven transformers navigate
-  such a source has not been explored.
+  (information emerges from reference chains such as occurrence → role → specification → part version), i.e. the
+  opposite of KBL→VEC. The approach stays the same; what changes is mainly the queries — build them on the VEC
+  navigation API (`vec-common` `traversal.Navigation`/`SingleNavigation`/`MultiNavigation`, and the `*Navs` classes in
+  `vec-v2x`'s `navigations` package) instead of hand-written getter chains — and that leading-element N:1
+  transformers (section 4) become common, since one concept of X is typically spread over several VEC classes.
+  VEC back-references are unordered sets as well, so the sorting rule applies.
 - **Containment ownership.** Who requests which child — follow the target model's containment, one parent per element.
 - **Determinism.** Sort anything that comes from unordered collections in the source before it enters a `Query`.
 
@@ -1231,15 +1300,5 @@ pipeline-style converter architecture (single input → pre-processors → main 
 
 ## 21. Open Questions
 
-- Which concrete case motivated the exact-class fallback in `EntityMapping.getIfUniqueOrElseThrow`?
-- If a finisher ever needs links set by other finishers: a third phase, or a post-processor over the finished model?
-- Is the insertion order of the `EntityMapping` exposed in `Result` part of the contract for callers?
-- Is `KblToVecConverter` meant to be used from several threads concurrently?
-- How would a converter with VEC as the source use the target-driven approach, and can it reuse `core` as is?
-- When should shared mapping logic be a fragment and when an abstract base transformer; when does a fragment belong in
-  the global `transform/Fragments` rather than a package-local one?
-- Would an ID-normalising snapshot comparison be worth it, so that small changes do not shift large parts of the
-  snapshot?
-- How should an embedding application collect warnings in a structured way?
-- Where are the runtime and memory limits for large models?
-- Which mistakes do newcomers make most often, beyond the checklist in section 14?
+- Which shape should a structured warning channel for embedding applications take — findings in `Result`, SLF4J
+  markers/MDC, or something else (section 12)?
