@@ -34,9 +34,11 @@ import com.foursoft.harness.navext.runtime.io.write.xmlmeta.comments.Comments;
 import com.foursoft.harness.navext.runtime.model.Root;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.xml.validation.Schema;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -173,6 +175,61 @@ class XMLValidationTest {
 
         assertThat(errors)
                 .isEmpty();  // Fails before even running the validation.
+    }
+
+    private static String basicXmlWithEncoding(final String encoding) throws IOException {
+        final String content = Files.readString(TestData.getPath(TestData.VALIDATE_BASIC_TEST_XML));
+        return content.replace("<?xml version=\"1.0\" ?>", "<?xml version=\"1.0\" encoding=\"" + encoding + "\"?>")
+                .replace("some value</anotherAttribute>", "gr\u00fc\u00dfe</anotherAttribute>");
+    }
+
+    @Test
+    void validateXMLStringUsesDeclaredEncoding() throws IOException {
+        final String content = basicXmlWithEncoding("UTF-16");
+
+        assertThat(getXmlValidation().validateXML(content))
+                .isEmpty();
+    }
+
+    @Test
+    void validateXMLStringWithoutDeclaredEncodingUsesUtf8() throws IOException {
+        final String content = basicXmlWithEncoding("UTF-8").replace(" encoding=\"UTF-8\"", "");
+
+        assertThat(getXmlValidation().validateXML(content))
+                .isEmpty();
+    }
+
+    @Test
+    void validateXMLStringWithUnknownEncodingReportsError() throws IOException {
+        final String content = basicXmlWithEncoding("no-such-encoding");
+
+        assertThatExceptionOfType(XMLIOException.class)
+                .isThrownBy(() -> getXmlValidation().validateXML(content));
+    }
+
+    @Test
+    void validateXMLFileUsesDeclaredEncoding(@TempDir final Path tempDir) throws IOException {
+        final Schema schema = TestData.getBasicSchema();
+
+        for (final String encoding : new String[]{"ISO-8859-1", "windows-1252", "UTF-16", "UTF-8"}) {
+            final Path file = tempDir.resolve("test-" + encoding + ".xml");
+            Files.write(file, basicXmlWithEncoding(encoding).getBytes(Charset.forName(encoding)));
+
+            assertThatNoException()
+                    .as(encoding)
+                    .isThrownBy(() -> XMLValidation.validateXML(schema, file, null));
+        }
+    }
+
+    @Test
+    void validateXMLFileStillReportsSchemaViolationsForNonUtf8File(@TempDir final Path tempDir) throws IOException {
+        final Schema schema = TestData.getBasicSchema();
+        final Path file = tempDir.resolve("invalid.xml");
+        final String invalid = basicXmlWithEncoding("ISO-8859-1").replace("<xyz>value</xyz>", "<abc>value</abc>");
+        Files.write(file, invalid.getBytes(StandardCharsets.ISO_8859_1));
+
+        assertThatExceptionOfType(XmlValidationException.class)
+                .isThrownBy(() -> XMLValidation.validateXML(schema, file, null));
     }
 
 }
