@@ -150,6 +150,61 @@ class Vec12To11RemodelledPropertiesTest {
         assertThat(downgraded.getZone()).isNull();
     }
 
+    @Test
+    void allowedInsertsOfASlotAreTheAccessoryPartsOfItsPartRelations() {
+        final com.foursoft.harness.vec.v12x.VecPartVersion first = partVersion("A");
+        final com.foursoft.harness.vec.v12x.VecPartVersion second = partVersion("B");
+        final com.foursoft.harness.vec.v12x.VecPartVersion third = partVersion("C");
+        final com.foursoft.harness.vec.v12x.VecModularSlot source =
+                new com.foursoft.harness.vec.v12x.VecModularSlot();
+        source.getAllowedInserts().add(partRelation(first, second));
+        source.getAllowedInserts().add(partRelation(second, third));
+
+        final com.foursoft.harness.vec.v113.VecModularSlot downgraded = proxy(source);
+
+        // VEC 1.1 lists the part versions; one that several relations name is listed once.
+        assertThat(downgraded.getAllowedInserts())
+                .extracting(com.foursoft.harness.vec.v113.VecPartVersion::getPartNumber)
+                .containsExactly("A", "B", "C");
+    }
+
+    @Test
+    void tapeRoleIsReadAsWireProtectionRoleWithItsGradient() {
+        final com.foursoft.harness.vec.v12x.VecNumericalValue gradient =
+                new com.foursoft.harness.vec.v12x.VecNumericalValue();
+        gradient.setValueComponent(50.0);
+        final com.foursoft.harness.vec.v12x.VecTapeRole source = new com.foursoft.harness.vec.v12x.VecTapeRole();
+        source.setIdentification("TAPE");
+        source.setGradient(gradient);
+
+        final Object downgraded = proxy(source);
+
+        // VEC 1.1 has no TapeRole; the wire protection role keeps the gradient of the tape.
+        assertThat(downgraded)
+                .isInstanceOfSatisfying(com.foursoft.harness.vec.v113.VecWireProtectionRole.class, role -> assertThat(
+                        role.getGradient())
+                        .isInstanceOfSatisfying(com.foursoft.harness.vec.v113.VecNumericalValue.class,
+                                                value -> assertThat(value.getValueComponent()).isEqualTo(50.0)))
+                .extracting(role -> ((com.foursoft.harness.vec.v113.VecWireProtectionRole) role).getIdentification())
+                .isEqualTo("TAPE");
+    }
+
+    private com.foursoft.harness.vec.v12x.VecPartVersion partVersion(final String partNumber) {
+        final com.foursoft.harness.vec.v12x.VecPartVersion partVersion =
+                new com.foursoft.harness.vec.v12x.VecPartVersion();
+        partVersion.setPartNumber(partNumber);
+        return partVersion;
+    }
+
+    private com.foursoft.harness.vec.v12x.VecPartRelation partRelation(
+            final com.foursoft.harness.vec.v12x.VecPartVersion... accessoryParts) {
+        final com.foursoft.harness.vec.v12x.VecPartRelation relation =
+                new com.foursoft.harness.vec.v12x.VecPartRelation();
+        relation.setRelationType(com.foursoft.harness.vec.v12x.VecPartRelationType.ONE_OF_ALL);
+        relation.getAccessoryPart().addAll(List.of(accessoryParts));
+        return relation;
+    }
+
     private void inDocumentWith(final com.foursoft.harness.vec.v12x.VecSpecification specification,
                                 final com.foursoft.harness.vec.v12x.VecRobustnessProperties... robustness) {
         final com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification gtps =
