@@ -27,13 +27,16 @@ productive direction for 1.2.x issues. "Up" = UPGRADE 1.2.2 -> 2.2.0 (VEC 1.2 ob
 2.x API), the important direction for 2.x issues. The other direction is mentioned only where it needs
 something.
 
-**Rules** of the core, applied to every property: R1 pass-through, R2 cardinality adaptation, R3 scalar conversion, R4
-class without counterpart left out, R5 PropertyAddition, R6 property only in the source dropped, R7 closed
-enum mapped by constant name (missing constant -> null).
+**Rules** of the core, applied to every property: R1 pass-through, R2 cardinality adaptation (several values
+for a single one, or an element that does not fit the element type, fail the conversion), R3 scalar
+conversion, R4 class without counterpart fails the conversion, R5 PropertyAddition, R6 property only in the
+source dropped, R7 closed enum mapped by constant name (missing constant -> null).
 
 **Status.** "covered" = handling exists and is correct (for doc-only issues: nothing to handle).
 "covered, lossy" = handled, but the target cannot hold the data. "covered by test" = a test asserts the
-conversion. "GAP" = missing or wrong handling, with the runtime effect.
+conversion. "fails" = a document containing it cannot be converted: the conversion throws a
+`WrapperException` naming the class or property, instead of leaving the data out without the caller
+noticing. "GAP" = missing or wrong handling, with the runtime effect.
 
 **Path abbreviations** (all under `compatibility/`):
 
@@ -70,31 +73,31 @@ which call every getter and setter of every model class in both directions.
 | KBLFRM-877 | False mandatory attributes in TapeSpecification | Width/Thickness/CoilCoreDiameter [0..*] -> [0..1] | Down | Wrapper TapeSpecificationWrapper returns the single 1.2 value as a one-element list for getWidths/getThicknesses/getCoilCoreDiameters. Setters are kept in the proxy. | w12to11/specification/wireprotection/TapeSpecificationWrapper.java | covered (Up 1.1.3 -> 1.2: w11to12 TapeSpecificationWrapper takes the first value) |
 | KBLFRM-915 | Path wrongly inherited from ConfigurableElement | Path base ConfigurableElement -> ExtendableElement; ConfigInfo removed from Path | Down | R5 value `configInfo` on v12x VecPath (returns null) | M11 | covered (1.2 cannot hold the value) |
 | KBLFRM-947 | Docs of WireElement/WireGroupSpecification | doc only | - | none needed | - | covered |
-| KBLFRM-472 | Topology elements <-> TopologyZones | Zone -> TopologyZone (+Type, +Assignment, -RequiredSealingClass); zones move from TopologySpecification.Zone to the new TopologyZoneSpecification; new ZoneAssignment/ZoneCoverage; BuildingBlockSpecification3D.Zone -> .TopologyZone | Down | Class map TopologyZone -> Zone (M11). TopologyZoneSpecification R4. TopologySpecification.getZones = empty list addition (M11). Zone parent/RequiredSealingClass additions (M11). BuildingBlockSpecification3DWrapper reads getTopologyZone for getZone. | w12to11/specification/BuildingBlockSpecification3DWrapper.java; M11, M11 | **GAP**: every zone is lost, because its only 1.1.3 container (TopologySpecification.Zone) is always empty. BuildingBlockSpecification3D.Zone still references the zone, which leaves a dangling IDREF and makes the 1.1.3 output schema-invalid. Zone type, assignments and sub-zone placement are lost. |
-| KBLFRM-722 | Local geometry model of a component | new LocalGeometrySpecification, LocalPosition, MeasurePointPosition, PlacementPointPosition | Down | R4 (left out) | core/WrapperProxyFactory.java | covered, lossy (local geometry lost) |
-| KBLFRM-818 | Diodes | new DiodeSpecification; PrimaryPartType (closed) +Diode. In 1.2 a diode is instantiated with the generic EEComponentRole. | Down | PartVersion: PartVersionWrapper maps Diode -> EEComponent; PartUsage.PrimaryPartUsageType gets the same replacement (PrimaryPartTypeMapping). DiodeSpecification R4. | w12to11/PartVersionWrapper.java | **GAP**: (a) EEComponentRole.EEComponentSpecification [1..1] pointing to a DiodeSpecification becomes null, so the output is schema-invalid. The diode's EEComponentSpecification content is lost, although it could be mapped to the superclass. PartVersion: covered, lossy. |
-| KBLFRM-840 | Bolt terminals | new BoltTerminalSpecification/Role; PrimaryPartType +BoltTerminal; RingTerminalSpecification +BoltNominalSize (untyped). The inferred attribution is confirmed by the diff. | Down | PartVersionWrapper maps BoltTerminal -> Terminal. Spec and role R4. BoltNominalSize R6. | w12to11/PartVersionWrapper.java; T11/Vec12To11PartMasterConversionTest (primaryPartTypeUnknownToVec113BecomesTheGeneralOne, specificationsWithoutCounterpartAreLeftOut, onlyWhatVec113CannotExpressIsLeftOut) | Part master data: covered by test (lossy: BoltTerminalSpecification and BoltNominalSize dropped). **GAP** for harness data: (a) the BoltTerminalRole is dropped, so MatingPoint.First/SecondTerminalRole [1..1] becomes null when a bolt terminal is mated, which is schema-invalid. PartUsage.PrimaryPartUsageType: covered (Vec12To11RemodelledPropertiesTest). |
-| KBLFRM-847 | Baselines | new BaselineSpecification (BaselineState, BaselineContent); DocumentType (open) +BaselineDefinition | Down | R4; literal R1 (1.1.3 DocumentType is a plain xs:string) | - | covered, lossy |
-| KBLFRM-852 | Bending restrictions | new TopologyBendingRestriction(+Specification) | Down | R4 | - | covered, lossy |
+| KBLFRM-472 | Topology elements <-> TopologyZones | Zone -> TopologyZone (+Type, +Assignment, -RequiredSealingClass); zones move from TopologySpecification.Zone to the new TopologyZoneSpecification; new ZoneAssignment/ZoneCoverage; BuildingBlockSpecification3D.Zone -> .TopologyZone | Down | Class map TopologyZone -> Zone (M11). TopologyZoneSpecification R4 (fails). TopologySpecification.getZones = empty list addition (M11). Zone parent/RequiredSealingClass additions (M11). BuildingBlockSpecification3DWrapper reads getTopologyZone for getZone. | w12to11/specification/BuildingBlockSpecification3DWrapper.java; M11, M11 | **fails** (R4) for a document with a TopologyZoneSpecification. **GAP** otherwise: a zone's only 1.1.3 container (TopologySpecification.Zone) is always empty, while BuildingBlockSpecification3D.Zone still references the zone, which leaves a dangling IDREF and makes the 1.1.3 output schema-invalid. |
+| KBLFRM-722 | Local geometry model of a component | new LocalGeometrySpecification, LocalPosition, MeasurePointPosition, PlacementPointPosition | Down | R4 | core/WrapperProxyFactory.java | **fails** (R4) |
+| KBLFRM-818 | Diodes | new DiodeSpecification; PrimaryPartType (closed) +Diode. In 1.2 a diode is instantiated with the generic EEComponentRole. | Down | PartVersion: PartVersionWrapper maps Diode -> EEComponent; PartUsage.PrimaryPartUsageType gets the same replacement (PrimaryPartTypeMapping). DiodeSpecification R4. | w12to11/PartVersionWrapper.java | **fails** (R4) for a document with a DiodeSpecification, although it could be mapped to its superclass EEComponentSpecification. PartVersion: covered, lossy. |
+| KBLFRM-840 | Bolt terminals | new BoltTerminalSpecification/Role; PrimaryPartType +BoltTerminal; RingTerminalSpecification +BoltNominalSize (untyped). The inferred attribution is confirmed by the diff. | Down | PartVersionWrapper maps BoltTerminal -> Terminal. Spec and role R4. BoltNominalSize R6. | w12to11/PartVersionWrapper.java; T11/Vec12To11PartMasterConversionTest (primaryPartTypeUnknownToVec113BecomesTheGeneralOne) | **fails** (R4) for a document with a BoltTerminalSpecification or BoltTerminalRole. PartVersion: covered by test (lossy: BoltNominalSize dropped). PartUsage.PrimaryPartUsageType: covered (Vec12To11RemodelledPropertiesTest). |
+| KBLFRM-847 | Baselines | new BaselineSpecification (BaselineState, BaselineContent); DocumentType (open) +BaselineDefinition | Down | R4; literal R1 (1.1.3 DocumentType is a plain xs:string) | - | **fails** (R4) |
+| KBLFRM-852 | Bending restrictions | new TopologyBendingRestriction(+Specification) | Down | R4 | - | **fails** (R4) |
 | KBLFRM-863 | Supplementary parts in locations (Slots) | Slot +SupplementaryParts (IDREFS -> PartRelation); confirmed by the diff. Part of the refactored concept: ModularSlot/ExtensionSlot.AllowedInserts now reference PartRelations instead of PartVersions (same IDREFS in the XSD, see "XSD changes without a release-note issue"). | Down | Slot.SupplementaryParts R6. AllowedInsertsWrapper returns the accessory parts of the relations. | w12to11/AllowedInsertsWrapper.java | covered, lossy (slot supplementary parts and relation types lost) |
-| KBLFRM-865 | Mapping wires <-> connected E/E components | new PinWireMappingSpecification/Point | Down | R4 | - | covered, lossy |
-| KBLFRM-874 | Hierarchical VariantGroups | new VariantStructureSpecification/Node; VariantCode/VariantGroup +AliasId, +Abbreviation; VariantGroup.GroupType string -> open enum | Down | R4 / R6; GroupType R1 (String in both bindings) | - | covered, lossy |
-| KBLFRM-880 | Grommet sealing with additional parts | new CableLeadThroughSpecification, CableLeadThroughReference; GrommetRole +CableLeadThroughReference; CableLeadThrough +CableLeadThroughSpecification | Down | R4 / R6 | - | covered, lossy |
+| KBLFRM-865 | Mapping wires <-> connected E/E components | new PinWireMappingSpecification/Point | Down | R4 | - | **fails** (R4) |
+| KBLFRM-874 | Hierarchical VariantGroups | new VariantStructureSpecification/Node; VariantCode/VariantGroup +AliasId, +Abbreviation; VariantGroup.GroupType string -> open enum | Down | R4 / R6; GroupType R1 (String in both bindings) | - | **fails** (R4) |
+| KBLFRM-880 | Grommet sealing with additional parts | new CableLeadThroughSpecification, CableLeadThroughReference; GrommetRole +CableLeadThroughReference; CableLeadThrough +CableLeadThroughSpecification | Down | R4 / R6 | - | **fails** (R4) |
 | KBLFRM-883 | NURBS instead of BSplineCurve | BSplineCurve removed; Curve3D/NURBSCurve/NURBSControlPoint (Weight, CartesianPoint3D) added; GeometrySegment3D.BSplineCurve -> Curve | Down | Class map NURBSCurve -> BSplineCurve (M11). GeometrySegment3DWrapper builds getBSplineCurves from getCurves. BSplineCurveWrapper builds the control points from the CartesianPoint3D of each NURBSControlPoint. Degree R1. | w12to11/GeometrySegment3DWrapper.java; w12to11/BSplineCurveWrapper.java | covered, lossy (knots and weights dropped, so a rational or non-uniform NURBS becomes a B-spline over the same control polygon). No downgrade test; the upgrade has GeometrySegment3DWrapperTest. |
-| KBLFRM-884 | Nested topologies | new TopologyMappingSpecification, NodeMapping, SegmentMapping | Down | R4 | - | covered, lossy |
+| KBLFRM-884 | Nested topologies | new TopologyMappingSpecification, NodeMapping, SegmentMapping | Down | R4 | - | **fails** (R4) |
 | KBLFRM-894 | Advanced multi-cores in their usage | WireElement +SubWireElement; WireSpecification.WireElement [1..*] -> [1..1]; WireGrouping: RelatedWireRole -> RelatedWireElementReference, +ContainedWireGroupings, +ConnectionGroup, WireGroupSpecification [1..1] -> [0..1] (inferred attribution confirmed by the diff) | Down | WireSpecificationWrapper flattens the WireElement and all levels of SubWireElements into getWireElements. WireGrouping uses renamed(relatedWireRole, relatedWireElementReference). This rename is consistent: the library's 1.1.3 binding types RelatedWireRole as WireElementReference (vec_1.1.3.xjb). | w12to11/specification/WireSpecificationWrapper.java; M11 | Nesting: covered by test (Vec12To11RemodelledPropertiesTest). **GAP**: a WireGrouping without WireGroupSpecification misses the element 1.1.3 requires, so the output is schema-invalid. Lossy: nested ContainedWireGroupings disappear; ConnectionGroup is dropped. |
-| KBLFRM-899 | Application constraints for other elements | new ApplicationConstraint(+Specification); ConfigurableElement +ApplicationConstraint | Down | R4 / R6 | - | covered, lossy |
-| KBLFRM-918 | Conformance to requirements | new RequirementsConformanceSpecification/Statement | Down | R4 | T11/Vec12To11PartMasterConversionTest#onlyWhatVec113CannotExpressIsLeftOut, #specificationsWithoutCounterpartAreLeftOut | covered by test (lossy) |
-| KBLFRM-925 | ComplexProperty | new ComplexProperty extends CustomProperty | Down | R4: left out of every CustomProperty list by the element filter | core/wrapper/ReturnValueAdapter.java | covered, lossy |
+| KBLFRM-899 | Application constraints for other elements | new ApplicationConstraint(+Specification); ConfigurableElement +ApplicationConstraint | Down | R4 / R6 | - | **fails** (R4) |
+| KBLFRM-918 | Conformance to requirements | new RequirementsConformanceSpecification/Statement | Down | R4 | T11/Vec12To11PartMasterConversionTest#specificationWithoutCounterpartFailsTheDowngrade | **fails** (R4), covered by test |
+| KBLFRM-925 | ComplexProperty | new ComplexProperty extends CustomProperty | Down | R4 | core/WrapperProxyFactory.java | **fails** (R4) |
 | KBLFRM-928 | Instantiation of topologies | TopologyNode +InstantiatedNode, TopologySegment +InstantiatedSegment, PartUsage +InstanciatedUsage (inferred attribution confirmed by the diff) | Down | R6 | - | covered, lossy |
 | KBLFRM-930 | FIT rates | GeneralTechnicalPartSpecification +FitRate | Down | R6 | T11/Vec12To11PartMasterConversionTest#onlyWhatVec113CannotExpressIsLeftOut ("FitRate 1 -> 0") | covered by test (lossy) |
 | KBLFRM-954 | XML schema pattern restrictions | technique (first use: CodingName, KBLFRM-942) | Down | R1 (pattern-restricted strings remain strings) | - | covered |
 | KBLFRM-964 | Complex PartRelations with custom expression | PartRelation +CustomRelationExpression; PartRelationType (closed enum) +Custom | Down | Expression R6. PartRelationWrapper converts RelationType Custom to Optional, the weakest statement the closed 1.1.3 enum can make, and logs a warning naming the expression. | w12to11/PartRelationWrapper.java | covered, lossy (the expression is lost: a 1.1.3 PartRelation is no ExtendableElement and cannot carry custom properties) |
-| KBLFRM-973 | Orthogonal grouping (AssignmentGroups) | new AssignmentGroup(+Specification), FunctionalAssignmentGroup, FunctionalRequirement, DocumentRelatedAssignmentGroup; ConfigurableElement +AssociatedAssignmentGroups | Down | R4 / R6 | - | covered, lossy |
-| KBLFRM-974 | Ferrite | new FerriteSpecification/FerriteRole; PrimaryPartType +Ferrite | Down | PartVersionWrapper maps Ferrite -> Other. Spec and role R4. | w12to11/PartVersionWrapper.java | covered, lossy (PartUsage.PrimaryPartUsageType gets the same replacement (PrimaryPartTypeMapping); specification and role dropped). |
+| KBLFRM-973 | Orthogonal grouping (AssignmentGroups) | new AssignmentGroup(+Specification), FunctionalAssignmentGroup, FunctionalRequirement, DocumentRelatedAssignmentGroup; ConfigurableElement +AssociatedAssignmentGroups | Down | R4 / R6 | - | **fails** (R4) |
+| KBLFRM-974 | Ferrite | new FerriteSpecification/FerriteRole; PrimaryPartType +Ferrite | Down | PartVersionWrapper maps Ferrite -> Other. Spec and role R4. | w12to11/PartVersionWrapper.java | **fails** (R4) |
 | KBLFRM-365 | Deprecation of CavityDesign | no structural change | Down | R1 | - | covered |
-| KBLFRM-630 | OpenEnd node type and OpenWireEndTerminal | ComponentNodeType/NetworkNodeType (open) +OpenEnd; new OpenWireEndTerminalSpecification/Role; PrimaryPartType +OpenWireEnd | Down | Literals R1. PartVersionWrapper maps OpenWireEnd -> Terminal. Spec and role R4. | w12to11/PartVersionWrapper.java | covered, lossy (PartUsage.PrimaryPartUsageType gets the same replacement (PrimaryPartTypeMapping); specification and role dropped). |
-| KBLFRM-643 | PartUsages in the BoM | no XSD change. PartStructureSpecification.InBillOfMaterial widens its target from PartOccurrence to OccurrenceOrUsage (binding). | Down | R2 element filter: PartUsage proxies are no VecPartOccurrence and are left out | core/wrapper/ReturnValueAdapter.java | covered, lossy (PartUsages disappear from the BoM) |
+| KBLFRM-630 | OpenEnd node type and OpenWireEndTerminal | ComponentNodeType/NetworkNodeType (open) +OpenEnd; new OpenWireEndTerminalSpecification/Role; PrimaryPartType +OpenWireEnd | Down | Literals R1. PartVersionWrapper maps OpenWireEnd -> Terminal. Spec and role R4. | w12to11/PartVersionWrapper.java | **fails** (R4) |
+| KBLFRM-643 | PartUsages in the BoM | no XSD change. PartStructureSpecification.InBillOfMaterial widens its target from PartOccurrence to OccurrenceOrUsage (binding). | Down | R2: a PartUsage proxy is no VecPartOccurrence | core/wrapper/ReturnValueAdapter.java | **fails** (R2) for a BoM that contains a PartUsage |
 | KBLFRM-697 | Guideline partitioning/sizing | doc only | - | none needed | - | covered |
 | KBLFRM-726 | Instantiation of integrated terminals | CavityReference +IntegratedTerminalRole | Down | R6 | - | covered, lossy |
 | KBLFRM-732 | Docs of WireReception.angle | doc only | - | none needed | - | covered |
@@ -109,7 +112,7 @@ which call every getter and setter of every model class in both directions.
 | KBLFRM-804 | Plugging compatibility of HousingComponent | HousingComponent +CompatibleTypes | Down | R6 | - | covered, lossy |
 | KBLFRM-811 | SealingClass/AbrasionResistanceClass -> RobustnessProperties | SealingClass and AbrasionResistanceClass removed from CavityPart-, ConnectorHousing-, Grommet-, TerminalSpecification and WireProtectionSpecification | Down | The robustness data itself is kept (GTPS.RobustnessProperties exists in 1.1.3, R1). Wrappers rebuild SealingClass and AbrasionResistanceClass from the RobustnessProperties of the GTPS in the same document. | w12to11/specification/AbstractSpecificationReflectionBasedWrapper.java; w12to11/specification/wireprotection/WireProtectionSpecificationWrapper.java | AbrasionResistanceClass: covered. The entries whose `Class` is "AbrasionResistance" (the literal VEC 2.x added with KBLFRM-1022) are taken, their ClassKey is the level and their ClassReferenceSystem the reference system, as in 1.1.3. **SealingClass: GAP (wrong handling)**: entries are selected by `ClassKey` equalsIgnoreCase "SealingClass". In VEC 1.2 ClassKey is the level and the influence is in `Class`, so spec-conformant data yields empty lists. No 1:1 mapping exists: the sealing class of 1.1.3 is an IP code, which VEC 1.2 splits into SolidParticleProtection and LiquidIngressProtection. The first GTPS of a multi-part document is used for every specification. Zone.RequiredSealingClass is always empty (M11). Up 1.1.3 -> 1.2 does not convert SealingClass/AbrasionResistanceClass at all (lost). |
 | KBLFRM-812 | Redefined NetGroup/ConnectionGroup | ConnectionGroup -NetGroup; ConnectionGroupType string -> open enum | Down | value `netGroup` on v12x ConnectionGroup (null); backRef `refConnectionGroup` on v12x NetGroup; type R1 | M11, M11 | covered |
-| KBLFRM-816 | Typing of cavity add-ons | CavityAddOn +Type (WireAddOnType) [1..1]; new WireReceptionAddOn | Down | R6 / R4 | - | covered, lossy. Up 1.1.3 -> 1.2 needs something: value `type` on v113 CavityAddOn (M11) returns null for the mandatory 1.2 CavityAddOn.Type, so upgraded output is schema-invalid. |
+| KBLFRM-816 | Typing of cavity add-ons | CavityAddOn +Type (WireAddOnType) [1..1]; new WireReceptionAddOn | Down | R6 / R4 | - | **fails** (R4) |
 | KBLFRM-817 | Taping with WireProtectionRole | same change set as KBLFRM-878 | Down | see KBLFRM-878 | see KBLFRM-878 | covered, lossy |
 | KBLFRM-820 | Concise taping direction | TapingDirection: 1.1.3 open enum (Left, Right = rotation) -> 1.2 **closed** enum (FromStart, FromEnd = direction along the segment). Correction to the input: the type also changed from open to closed. | Down | TapeRole.TapingDirection is shadowed by value `tapingDirection` on v12x WireProtectionRole and returns null (deliberate: different semantics) | M11; rationale in w12to11/TapeRoleWrapper.java | covered, lossy (taping direction lost) |
 | KBLFRM-824 | External references for all ExtendableElements | ExtendableElement +ReferencedExternalDocuments | Down | R6 | - | covered, lossy |
@@ -134,19 +137,19 @@ which call every getter and setter of every model class in both directions.
 | KBLFRM-891 | HV classes in NominalVoltage | open literals +HV1..HV5 | Down | R1 (open in 1.1.3) | - | covered |
 | KBLFRM-892 | PinCurrentType ClippingCurrent | open literal | Down | R1 (open in 1.1.3) | - | covered |
 | KBLFRM-896 | Traceability of directly mated E/E components | MatingPoint/MatingDetail +Connection | Down | R6 | - | covered, lossy |
-| KBLFRM-897 | Bridge terminals | new BridgeTerminalSpecification/Role (no PrimaryPartType literal in 1.2) | Down | R4 | - | covered, lossy. A BridgeTerminalRole used in a MatingPoint makes First/SecondTerminalRole null (same GAP as KBLFRM-840). |
+| KBLFRM-897 | Bridge terminals | new BridgeTerminalSpecification/Role (no PrimaryPartType literal in 1.2) | Down | R4 | - | **fails** (R4) |
 | KBLFRM-898 | Base inclusion of VariantConfigurations | VariantConfiguration +BaseInclusion | Down | R6 | - | covered, lossy |
 | KBLFRM-900 | referenceElement moved to OccurrenceOrUsage | PartOccurrence -ReferenceElement, OccurrenceOrUsage +ReferenceElement | Down | PartOccurrence: R1, and the element filter drops PartUsage targets (the 1.1.3 list is typed PartOccurrence). PartUsage: R6. | core/wrapper/ReturnValueAdapter.java | covered, lossy |
 | KBLFRM-901 | WireReceptionType literal | open +UltraSonicCompactation | Down | R1 | - | covered |
 | KBLFRM-907 | WiringGroup <-> ConnectionGroup | WireGrouping/WireElementReference +ConnectionGroup | Down | R6 | - | covered, lossy |
 | KBLFRM-908 | ContactPoints free of variance | doc only | - | none needed | - | covered |
-| KBLFRM-912 | averageWireLengthAddOn | WireReceptionSpecification +AddOns (WireReceptionAddOn). The inferred attribution is confirmed: it is the only matching addition. | Down | R6 / R4 | - | covered, lossy |
+| KBLFRM-912 | averageWireLengthAddOn | WireReceptionSpecification +AddOns (WireReceptionAddOn). The inferred attribution is confirmed: it is the only matching addition. | Down | R6 / R4 | - | **fails** (R4) |
 | KBLFRM-913 | Impact protection as RobustnessClass | open literal ImpactProtection | Down | R1 | - | covered |
 | KBLFRM-917 | Unspecified accessories permitted | GTPS +UnspecifiedAccessoryPermitted | Down | R6 | - | covered, lossy |
 | KBLFRM-921 | Cavity/sealing geometries and sizes | CavitySpecification -CavityDiameter, +CavityDimension (Size), +Geometry; CavityPartSpecification -CavityDiameter (ValueRange), +CavityDimension [0..*], +CompatibleCavityGeometry; CavitySealSpecification +InsideDiameter | Down | CavitySpecificationWrapper with CavityDiameterWrapper: CavityDiameter = Height (otherwise Width) of CavityDimension. CavityPartSpecificationWrapper: CavityDiameter = ValueRange (min = max) from the first CavityDimension. Geometry, CompatibleCavityGeometry and InsideDiameter R6. | w12to11/specification/CavitySpecificationWrapper.java; w12to11/field/CavityDiameterWrapper.java; w12to11/specification/CavityPartSpecificationWrapper.java | covered, lossy (only the first dimension is used and its height is taken as the diameter; geometry enums and seal inside diameter lost; no downgrade test). Robustness: `Optional.of(vecSize.getHeight())` (line 91) throws an NPE for a Size without Height. That can only happen with schema-invalid input, since Size.Height is [1..1]. |
-| KBLFRM-922 | ContactSystem -> TerminalPairing | ContactSystem(+Specification) replaced by TerminalPairing(+Specification) | Down | backRef `refContactSystem` on v12x ConductorSpecification and PartVersion; TerminalPairing R4 | M11; T11/Vec12To11PartMasterConversionTest#onlyWhatVec113CannotExpressIsLeftOut | covered by test (lossy: no TerminalPairing -> ContactSystem conversion) |
+| KBLFRM-922 | ContactSystem -> TerminalPairing | ContactSystem(+Specification) replaced by TerminalPairing(+Specification) | Down | backRef `refContactSystem` on v12x ConductorSpecification and PartVersion; TerminalPairing R4 | M11 | **fails** (R4) for a document with a TerminalPairingSpecification (no TerminalPairing -> ContactSystem conversion) |
 | KBLFRM-924 | Orientation of coordinate systems | doc only | - | none needed | - | covered |
-| KBLFRM-929 | Multiplicity ViewItem2D/3D -> OccurrenceOrUsage | OccurrenceOrUsageViewItem2D/3D.OccurrenceOrUsage IDREF -> IDREFS | Down | 3D: OccurrenceOrUsageViewItem3DWrapper (first element). 2D: generic R2 (first element, warning if more). | w12to11/OccurrenceOrUsageViewItem3DWrapper.java; core/wrapper/ReturnValueAdapter.java | covered, lossy (only the first occurrence is kept) |
+| KBLFRM-929 | Multiplicity ViewItem2D/3D -> OccurrenceOrUsage | OccurrenceOrUsageViewItem2D/3D.OccurrenceOrUsage IDREF -> IDREFS | Down | 3D: OccurrenceOrUsageViewItem3DWrapper (first element). 2D: generic R2 (fails if there is more than one). | w12to11/OccurrenceOrUsageViewItem3DWrapper.java; core/wrapper/ReturnValueAdapter.java | 3D: covered, lossy (only the first occurrence is kept). 2D: **fails** (R2) for several occurrences |
 | KBLFRM-931 | Minimum content of part master documents | doc only | - | none needed | - | covered |
 | KBLFRM-933 | Use of classes in the inheritance structure | doc only | - | none needed | - | covered |
 | KBLFRM-934 | TAR/ZIP archive formats | doc only (packaging) | - | none needed | - | covered |
@@ -165,15 +168,15 @@ which call every getter and setter of every model class in both directions.
 | KBLFRM-963 | Cardinality of PartOccurrence.RealizedPartUsage | IDREF -> IDREFS | Down | PartOccurrenceWrapper takes the first element; the setter value is kept in the proxy | w12to11/PartOccurrenceWrapper.java | covered, lossy (only the first usage is kept) |
 | KBLFRM-968 | Model outline refactoring | doc only | - | none needed | - | covered |
 | KBLFRM-975 | SignalSubType/medium literals, medium on NetType | SignalSubType and SignalTransmissionMediumType literals (open; MOST25/50/150 -> MOST); NetType +SignalTransmissionMediumType | Down | R1 / R6 | - | covered, lossy (NetType medium lost; literals not mapped back) |
-| KBLFRM-982 | CableLeadThroughType literals | new open enum on the new CableLeadThroughSpecification | Down | R4 (with the specification) | - | covered, lossy |
+| KBLFRM-982 | CableLeadThroughType literals | new open enum on the new CableLeadThroughSpecification | Down | R4 (with the specification) | - | **fails** (R4) |
 | KBLFRM-990 | Open enum DefaultDimension.dimensionType | no XSD change in 1.2 (typed in 2.0.0 by KBLFRM-1015) | - | none needed | - | covered |
-| KBLFRM-991 | Hierarchical functional grouping | new FunctionalStructureSpecification/Node | Down | R4 | - | covered, lossy |
+| KBLFRM-991 | Hierarchical functional grouping | new FunctionalStructureSpecification/Node | Down | R4 | - | **fails** (R4) |
 
 ## VEC 1.2.2 page (2 issues; KBLFRM-1128 = 1.2.1). Relevant direction: Down 1.2.2 -> 1.1.3
 
 | Issue | Title (short) | Model change (verified) | Relevant direction | Handling | Where | Status |
 |---|---|---|---|---|---|---|
-| KBLFRM-1128 | TopologyZoneSpecification inherits Specification | base none -> Specification (1.2.0 -> 1.2.1). The v12x binding is 1.2.2. | Down | TopologyZoneSpecification R4 either way | - | covered (no effect; zone loss is the KBLFRM-472 gap) |
+| KBLFRM-1128 | TopologyZoneSpecification inherits Specification | base none -> Specification (1.2.0 -> 1.2.1). The v12x binding is 1.2.2. | Down | TopologyZoneSpecification R4 either way | - | covered (no effect; see KBLFRM-472) |
 | KBLFRM-1146 | Recursive self-reference of ZoneAssignment | mandatory recursive ZoneAssignment element removed (1.2.0 -> 1.2.2; not visible in the 1.1.3 -> 1.2.2 diff) | - | none needed (no finite 1.2.0 document could contain a ZoneAssignment; ZoneAssignment R4 on downgrade) | - | covered |
 
 ## VEC 2.0.0 (66 issues). Relevant direction: Up 1.2.2 -> 2.2.0
@@ -296,7 +299,7 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
 | KBLFRM-1021 | Hole terminals | new HoleTerminalSpecification/Role | Up | none needed | - | covered |
 | KBLFRM-1058 | Minimum distance for terminals | TerminalSpecification +MinimumDistance (TerminalDistanceInformation) | Up | R5 list | M20 | covered |
 | KBLFRM-1103 | EEComponentSpecification.voltageRating | +VoltageRating (deprecated again in 2.2.0) | Up | R5 value | M20 | covered |
-| KBLFRM-1111 | Role hierarchy consistent with specifications | new role subclasses (FuseRole, RelayRole, ..., TubeRole, CavityPartRole, ...); CavityAccessory/Plug/SealRole base Role -> CavityPartRole | Up | none needed. A 1.2 role keeps its class, which is still concrete in 2.2 (no abstractness change between 1.2.2 and 2.2.0, checked). | - | covered (roles are not specialized, e.g. a fuse stays EEComponentRole). The 2.x -> 1.2 direction would need something: the new subclasses have no 1.2 counterpart, so the whole role is dropped (R4) instead of being mapped to its 1.2 superclass. |
+| KBLFRM-1111 | Role hierarchy consistent with specifications | new role subclasses (FuseRole, RelayRole, ..., TubeRole, CavityPartRole, ...); CavityAccessory/Plug/SealRole base Role -> CavityPartRole | Up | none needed. A 1.2 role keeps its class, which is still concrete in 2.2 (no abstractness change between 1.2.2 and 2.2.0, checked). | - | covered (roles are not specialized, e.g. a fuse stays EEComponentRole). The 2.x -> 1.2 direction would need something: the new subclasses have no 1.2 counterpart, so the conversion fails (R4) instead of mapping the role to its 1.2 superclass. |
 | KBLFRM-1140 | WireLengthType Functional | open literal | Up | R1 | - | covered |
 | KBLFRM-1147 | TPA and CPA | ConnectorHousingSpecification +ConnectorPositionAssuranceType, +LockingType; ConnectorHousingRole +CpaState, +LockingState; SlotReference +TpaState; SlotSpecification +SecondaryLockingType (grouping confirmed) | Up | R5 values | M20, M20, M20, M20 | covered |
 | KBLFRM-1172 | AliasIdentificationTypes and AliasIds | open +DiagnosticAddress, +SoftwareAddress; ComponentPort, NetworkPort, PinComponentBehavior +AliasId | Up | R5 lists; literals R1 | M20, M20, M20 | covered |
@@ -330,7 +333,7 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
 | #1102 | StructuredPrimitive stereotype | visible effect (inferred, present in the diff): Tolerance base ExtendableElement -> none; Unit and SlotMapping base none -> ExtendableElement | Up | Unit/SlotMapping: extendableElementPropertiesPlus. Tolerance: its ExtendableElement properties are dropped (R6). | M20, M20 (other direction M20) | covered, lossy (custom properties and external references on a 1.2 Tolerance are lost) |
 | #1087 | CableSeal and CableSealPlug | new CableSeal*/SealingPin*/CavityLayout/CableLeadThroughOutletReference; CableLeadThroughOutlet +SupplementaryParts; CableLeadThroughReference base -> ExtendableElement, +CableLeadThroughOutletReference, UsedPlugs/UsedSeals deprecated; MultiCavitySeal/Plug deprecated; PrimaryPartType +CableSeal, +CableSealPlug | Up | R5 list `cableLeadThroughOutletReferences` (with extendableElementPropertiesPlus); backRefs on Cavity (`refCableSealEntry`, `refSealingPin`) and WireElementReference (`refCableSealEntryReference`); deprecated parts R1 | M20, M20, M20 | covered. Down 2.x -> 1.2: R7 makes PrimaryPartType null. |
 | #1081 | Information reuse (Reusage) | new Reusage(+Specification); DocumentType +PartMasterTemplate (confirmed) | Up | backRef `refReusage` on ExtendableElement (and in extendableElementPropertiesPlus); literal R1 | M20 | covered |
-| #1066 | Coating of WireEnds | new CoatingSpecification/Role; PrimaryPartType +Coating | Up | none needed | - | covered. Down 2.x -> 1.2: R7 makes PrimaryPartType null, and a CoatingRole is dropped (R4). |
+| #1066 | Coating of WireEnds | new CoatingSpecification/Role; PrimaryPartType +Coating | Up | none needed | - | covered. Down 2.x -> 1.2: R7 makes PrimaryPartType null, and a CoatingRole fails the conversion (R4). |
 | #937 | ReferenceSurfaceDefinition | ConnectorHousingSpecification +ReferenceSurfaceDefinition | Up | R5 value | M20 | covered |
 | #915 | Internal connectivity of E/E components | EEComponentSpecification +ComponentNode; HousingComponent +ComponentConnector; PinComponent +ComponentPort; **SwitchingState +SwitchedLogicalConnections IDREFS [1..1] (mandatory)**; FuseComponent and InternalComponentConnection deprecated | Up | R5 values `componentNode`, `componentConnector`, `componentPort`; list `switchedLogicalConnections`; backRefs on ComponentNode/-Port/-Connector/Connection | M20, M20, M20, M20, M20, M20 | **GAP**: SwitchedLogicalConnections is mandatory in 2.2.0, but the list addition always returns an empty list, so every upgraded SwitchingState is schema-invalid. The 1.2 SwitchedConnections (-> InternalComponentConnection) are kept (R1). Everything else: covered. |
 | #1135 | PartSubstitutionSpecification for PartVersions | base Specification -> PartOrUsageRelatedSpecification; PartUsage.PartSubstitution deprecated | Up | R5 `specialPartType`, `describedPart`, backRef `refSpecificRole` | M20 | covered |
@@ -386,31 +389,30 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
    (w12to11/specification/AbstractSpecificationReflectionBasedWrapper.java,
    w12to11/specification/wireprotection/WireProtectionSpecificationWrapper.java)
 3. **Mandatory 1.1.3 properties that come out null or empty, giving schema-invalid output (GAP).**
-   - EEComponentRole.EEComponentSpecification pointing to a Diode- or CapacitorSpecification. R4 drops
-     the specification instead of mapping it to its superclass EEComponentSpecification (KBLFRM-818).
-   - MatingPoint.FirstTerminalRole/SecondTerminalRole pointing to a Bolt-, Bridge- or
-     OpenWireEndTerminalRole, which is dropped by R4 (KBLFRM-840, -897, -630). Rarer: SpecificRole.Specification,
-     TerminalRole.TerminalSpecification, ExternalMapping.MappedElement pointing to a dropped class.
    - Properties that 1.2 made optional: ChangeDescription.ResponsibleDesigner (KBLFRM-810),
      PartWithSubComponentsRole.SubComponent (KBLFRM-842), WireGrouping.WireGroupSpecification (KBLFRM-894).
 4. **TopologyZones (KBLFRM-472, GAP).** Zones are lost because TopologySpecification.Zone is always empty,
    but BuildingBlockSpecification3D.Zone still references a zone, leaving a dangling IDREF.
    (w12to11/specification/BuildingBlockSpecification3DWrapper.java, M11)
-5. **Covered, lossy: what a downgrade consumer loses.**
-   - Specifications and roles without a 1.1.3 class are dropped, although they could fall back to their
-     superclass: Bolt-/Bridge-/OpenWireEndTerminal, Diode, Capacitor, Ferrite, TerminalPairing,
-     RequirementsConformance, CableLeadThroughSpecification, LocalGeometry, BendingRestriction,
-     TopologyMapping, PinWireMapping, AssignmentGroups, Baselines, Variant/FunctionalStructure,
+5. **Fails: what a downgrade cannot convert.** A document that contains one of the following cannot be
+   downgraded; the conversion throws a `WrapperException` naming the class (R4) or property (R2), instead of
+   leaving the data out without the caller noticing.
+   - Specifications and roles without a 1.1.3 class, although some could fall back to their superclass:
+     Bolt-/Bridge-/OpenWireEndTerminal, Diode, Capacitor, Ferrite, TerminalPairing, RequirementsConformance,
+     CableLeadThroughSpecification, LocalGeometry, BendingRestriction, TopologyMapping,
+     TopologyZoneSpecification, PinWireMapping, AssignmentGroups, Baselines, Variant/FunctionalStructure,
      ApplicationConstraint, ComplexProperty.
+   - A 1.2 list read as a 1.1.3 single value when it holds several values, e.g.
+     OccurrenceOrUsageViewItem2D.OccurrenceOrUsage (KBLFRM-929).
+   - PartUsages in InBillOfMaterial, ReferenceElement and ModuleList.CompletionComponents (KBLFRM-643, -900).
+6. **Covered, lossy: what a downgrade consumer loses.**
    - Tape data: TapeOverlap, TapingDirection (semantics changed), TapeOverlapRelative, WindingType and
      WindingFirmness are dropped; Gradient is kept (KBLFRM-878/-820).
    - NURBS knots and weights (KBLFRM-883).
    - Cavity data: only the first CavityDimension is used and its height becomes the diameter;
      Geometry/CompatibleCavityGeometry/InsideDiameter are dropped (KBLFRM-921).
-   - Lists reduced to their first element: RealizedPartUsage and ViewItem2D/3D.OccurrenceOrUsage
-     (KBLFRM-963, -929).
-   - PartUsages are filtered out of InBillOfMaterial, ReferenceElement and ModuleList.CompletionComponents
-     (KBLFRM-643, -900).
+   - Lists reduced to their first element by their wrappers: RealizedPartUsage and
+     ViewItem3D.OccurrenceOrUsage (KBLFRM-963, -929).
    - Nested WireGroupings disappear.
    - All new 1.2 properties are dropped (R6), e.g. FitRate, Signal.DataRate/CurrentType,
      DigitalRepresentationIndex, Unconnected, Connection/ConnectionGroup traceability, SubType, AliasId,
@@ -443,13 +445,13 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
     PartVersion.PrimaryPartType and in PartUsage.PrimaryPartUsageType. w20to12/PartVersionWrapper has no
     replacement map like w12to11/PartVersionWrapper.
   - OtherUnitName ArcDegree/ArcMinute/ArcSecond become null in the mandatory OtherUnit.OtherUnitName.
-  - The 2.1 role subclasses (FuseRole, TubeRole, MultiCavityPlugRole, ...) and HoleTerminalRole are
-    dropped entirely, so required MatingPoint terminal roles can become null.
+  - The 2.1 role subclasses (FuseRole, TubeRole, MultiCavityPlugRole, ...) and HoleTerminalRole fail the
+    conversion (R4).
   - Several outlets of a CableLeadThrough are reduced to the first one (warning).
 - **1.1.3 -> 1.2.**
   - CavityAddOn.Type is mandatory in 1.2 and comes out null (M11, KBLFRM-816).
   - SealingClass/AbrasionResistanceClass are not converted to RobustnessProperties.
-  - AllowedInserts PartVersions are filtered out, because 1.2 expects PartRelations.
+  - AllowedInserts fail the conversion (R2): they are PartVersions, while 1.2 expects PartRelations.
   - The contained WireEndAccessory/WireReceptionSpecification become IDREFs to objects that are not in any
     DocumentVersion.
   - Two upgrade additions hide real 1.1.3 navigation data (M11 backRef `refPartStructureSpecification`
@@ -485,7 +487,7 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
 |---|---|---|---|---|---|
 | CapacitorSpecification added; PrimaryPartType +Capacitor | 1.1.3 -> 1.2 | Down | PartVersionWrapper maps Capacitor -> EEComponent; specification R4 | w12to11/PartVersionWrapper.java | PartVersion: covered, lossy. **GAP**: EEComponentRole.EEComponentSpecification -> CapacitorSpecification becomes null; mandatory, so the output is schema-invalid. PartUsage.PrimaryPartUsageType: covered. |
 | WireEndAccessoryRole.WireEndAccessorySpecification and WireEndAccessorySpecification.WireReceptionSpecification: containment (1.1.3) -> IDREF (1.2) | 1.1.3 -> 1.2 | Down | Part master data: w12to11/DocumentVersionWrapper writes a WireReceptionSpecification of a WireEndAccessorySpecification of the same document inside the latter only. | w12to11/DocumentVersionWrapper.java; T11/Vec12To11PartMasterConversionTest | Part master data: covered by test. **GAP** for harness data: a WireEndAccessoryRole contains its specification in 1.1.3, so the specification is written inside the role and again in its part master document (or in several roles) with the same xs:ID, which is schema-invalid. Up 1.1.3 -> 1.2: IDREFs to objects that are not in any DocumentVersion. |
-| ModularSlot/ExtensionSlot.AllowedInserts: PartVersion -> PartRelation (IDREFS in both XSDs; the 1.2.0 overview calls it "refactored modular slot definition") | 1.1.3 -> 1.2 | Down | AllowedInsertsWrapper returns the AccessoryParts of the relations | w12to11/AllowedInsertsWrapper.java | covered, lossy (relation type lost). Up 1.1.3 -> 1.2: the PartVersions are filtered out (lost). |
+| ModularSlot/ExtensionSlot.AllowedInserts: PartVersion -> PartRelation (IDREFS in both XSDs; the 1.2.0 overview calls it "refactored modular slot definition") | 1.1.3 -> 1.2 | Down | AllowedInsertsWrapper returns the AccessoryParts of the relations | w12to11/AllowedInsertsWrapper.java | covered, lossy (relation type lost). Up 1.1.3 -> 1.2: **fails** (R2), the PartVersions are no PartRelations. |
 | ModuleList.CompletionComponents: PartOccurrence -> OccurrenceOrUsage (binding) | 1.1.3 -> 1.2 | Down | R2 element filter drops PartUsages | core/wrapper/ReturnValueAdapter.java | covered, lossy |
 | TapingDirection: open (Left/Right) -> closed (FromStart/FromEnd) | 1.1.3 -> 1.2 | Down | see KBLFRM-820 | M11 | covered, lossy |
 | NetworkNodeType +Ground (open) | 1.1.3 -> 1.2 | Down | R1 | - | covered |

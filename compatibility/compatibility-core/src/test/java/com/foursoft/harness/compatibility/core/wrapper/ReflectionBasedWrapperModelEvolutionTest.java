@@ -83,11 +83,23 @@ class ReflectionBasedWrapperModelEvolutionTest {
     }
 
     @Test
-    void listBecomesItsFirstElement() {
+    void listOfOneElementBecomesThatElement() {
+        source.getParts().add(oldPart("only"));
+
+        assertThat(upgraded().getParts().getName()).isEqualTo("only");
+    }
+
+    @Test
+    void listOfSeveralElementsCannotBecomeASingleValue() {
         source.getParts().add(oldPart("first"));
         source.getParts().add(oldPart("second"));
 
-        assertThat(upgraded().getParts().getName()).isEqualTo("first");
+        final Item item = upgraded();
+
+        // Taking one of them would lose the others without the caller noticing.
+        assertThatThrownBy(item::getParts)
+                .isInstanceOf(WrapperException.class)
+                .hasMessageContaining("takes a single value, but 2 values are given");
     }
 
     @Test
@@ -168,19 +180,36 @@ class ReflectionBasedWrapperModelEvolutionTest {
     }
 
     @Test
-    void elementsWithoutCounterpartAreLeftOut() {
+    void elementsOfAClassWithCounterpartAreConverted() {
         source.getElements().add(
                 new com.foursoft.harness.compatibility.core.wrapper.fixture.evolution.oldmodel.Element("kept"));
-        source.getElements().add(new OnlyOldElement("removed"));
 
         assertThat(upgraded().getElements()).extracting(Element::getName).containsExactly("kept");
     }
 
     @Test
-    void objectWithoutCounterpartHasNoProxy() {
-        final Object proxy = context.getWrapperProxyFactory().createProxy(new OnlyOldElement("removed"));
+    void elementWithoutCounterpartFailsTheConversion() {
+        source.getElements().add(
+                new com.foursoft.harness.compatibility.core.wrapper.fixture.evolution.oldmodel.Element("kept"));
+        source.getElements().add(new OnlyOldElement("removed"));
 
-        assertThat(proxy).isNull();
+        final Item item = upgraded();
+
+        // Leaving it out would convert the model incompletely without the caller noticing.
+        assertThatThrownBy(item::getElements)
+                .isInstanceOf(WrapperException.class)
+                .hasMessageContaining(OnlyOldElement.class.getName());
+    }
+
+    @Test
+    void objectWithoutCounterpartHasNoProxy() {
+        final OnlyOldElement removed = new OnlyOldElement("removed");
+        final var proxyFactory = context.getWrapperProxyFactory();
+
+        assertThatThrownBy(() -> proxyFactory.createProxy(removed))
+                .isInstanceOf(WrapperException.class)
+                .hasMessage("%s has no counterpart in %s, so it cannot be converted.", OnlyOldElement.class.getName(),
+                            Element.class.getPackageName());
     }
 
     @Test

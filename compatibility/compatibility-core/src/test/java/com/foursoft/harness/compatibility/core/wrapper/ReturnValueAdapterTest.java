@@ -104,27 +104,39 @@ class ReturnValueAdapterTest {
                 .containsExactly(4);
     }
 
-    @Test
-    void elementsThatDoNotFitAreLeftOut() throws Exception {
-        // A model object of another type cannot be converted, and neither can a text that is no number.
-        final Object modelObject = new Object();
+    static Stream<Arguments> elementsThatDoNotFit() {
+        return Stream.of(Arguments.of(new Object(), "integers"),
+                         Arguments.of("no number", "integers"),
+                         Arguments.of(Thread.State.NEW, "strings"),
+                         Arguments.of("x", "numbers"),
+                         Arguments.of("x", "lists"));
+    }
 
-        assertThat(adapter.toCollection(List.of(modelObject, "no number", "5"), method("integers")))
-                .containsExactly(5);
+    @ParameterizedTest
+    @MethodSource("elementsThatDoNotFit")
+    void elementThatDoesNotFitFailsTheConversion(final Object element, final String methodName) throws Exception {
+        // Leaving it out would convert the model incompletely without the caller noticing.
+        final List<Object> values = List.of("5", element);
+        final Method method = method(methodName);
+
+        assertThatThrownBy(() -> adapter.toCollection(values, method))
+                .isInstanceOf(WrapperException.class)
+                .hasMessageContaining("the element type of")
+                .hasMessageContaining(methodName);
     }
 
     @Test
-    void nodeBecomesItsTextAndAnEnumIsLeftOut() throws Exception {
-        assertThat(adapter.toCollection(List.of(Thread.State.NEW, node("from a node")), method("strings")))
+    void nodeBecomesItsText() throws Exception {
+        assertThat(adapter.toCollection(List.of(node("from a node")), method("strings")))
                 .containsExactly("from a node");
     }
 
     @Test
     void elementTypeIsTheBoundOfAWildcardOrTheRawTypeOfAParameterizedType() throws Exception {
-        assertThat(adapter.toCollection(List.of(1, "x"), method("numbers")))
-                .containsExactly(1);
+        assertThat(adapter.toCollection(List.of(1, 2.5), method("numbers")))
+                .containsExactly(1, 2.5);
         final List<String> inner = List.of("inner");
-        assertThat(adapter.toCollection(List.of(inner, "x"), method("lists")))
+        assertThat(adapter.toCollection(List.of(inner), method("lists")))
                 .containsExactly(inner);
     }
 
@@ -143,10 +155,21 @@ class ReturnValueAdapterTest {
     }
 
     @Test
-    void singleValueIsTheFirstElementOfACollection() throws Exception {
-        assertThat(adapter.toSingleValue(Arrays.asList(null, "first", "second"), method("text"))).isEqualTo("first");
+    void singleValueIsTheOnlyElementOfACollection() throws Exception {
+        assertThat(adapter.toSingleValue(Arrays.asList(null, "only"), method("text"))).isEqualTo("only");
         assertThat(adapter.toSingleValue(List.of(), method("booleanValue"))).isEqualTo(false);
         assertThat(adapter.toSingleValue(Arrays.asList(null, null), method("text"))).isNull();
+    }
+
+    @Test
+    void collectionOfSeveralValuesCannotBecomeASingleValue() throws Exception {
+        final List<String> values = Arrays.asList("first", null, "second");
+        final Method text = method("text");
+
+        // Taking one of them would lose the others without the caller noticing.
+        assertThatThrownBy(() -> adapter.toSingleValue(values, text))
+                .isInstanceOf(WrapperException.class)
+                .hasMessageEndingWith("#text takes a single value, but 2 values are given.");
     }
 
     @Test

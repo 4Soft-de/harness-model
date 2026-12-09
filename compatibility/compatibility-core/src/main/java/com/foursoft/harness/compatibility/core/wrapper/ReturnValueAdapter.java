@@ -94,9 +94,10 @@ final class ReturnValueAdapter {
      * @param value  Value read from the wrapped object, already mapped to the other version of the model. May be
      *               {@code null}, a single value or a collection.
      * @param method Invoked method, which returns a collection.
-     * @return A new, mutable collection. Elements which do not fit the element type of the method are left out
-     * (e.g. an element without a counterpart in the other version, or a specialization the other version
-     * does not allow at this place).
+     * @return A new, mutable collection.
+     * @throws WrapperException If an element does not fit the element type of the method (e.g. a specialization
+     *                          the other version does not allow at this place, or a text that is no number).
+     *                          Leaving it out would convert the model incompletely without the caller noticing.
      */
     Collection<Object> toCollection(final Object value, final Method method) {
         final Collection<Object> result = Set.class.isAssignableFrom(method.getReturnType())
@@ -113,11 +114,12 @@ final class ReturnValueAdapter {
             }
             final Object adapted = adaptElement(element, elementType);
             if (adapted == null) {
-                LOGGER.debug("{} is not a {} and is left out of {}#{}.", element.getClass().getName(),
-                             elementType.getName(), method.getDeclaringClass().getName(), method.getName());
-            } else {
-                result.add(adapted);
+                final String errorMsg = String.format("Cannot convert %s to %s, the element type of %s#%s.",
+                                                      element.getClass().getName(), elementType.getName(),
+                                                      method.getDeclaringClass().getName(), method.getName());
+                throw new WrapperException(errorMsg);
             }
+            result.add(adapted);
         }
         return result;
     }
@@ -128,7 +130,9 @@ final class ReturnValueAdapter {
      * @param value  Value read from the wrapped object, already mapped to the other version of the model.
      * @param method Invoked method, which does not return a collection.
      * @return The value in the return type of the method.
-     * @throws WrapperException If the value cannot be converted to the return type of the method.
+     * @throws WrapperException If the value cannot be converted to the return type of the method, or if it is a
+     *                          collection of more than one value: taking one of them would lose the others
+     *                          without the caller noticing.
      */
     Object toSingleValue(final Object value, final Method method) {
         final Class<?> returnType = method.getReturnType();
@@ -136,15 +140,16 @@ final class ReturnValueAdapter {
             return defaultValue(returnType);
         }
         if (value instanceof final Collection<?> collection) {
-            if (collection.size() > 1) {
-                LOGGER.warn("{}#{} takes a single value, but {} values are given. Only the first one is used.",
-                            method.getDeclaringClass().getName(), method.getName(), collection.size());
-            }
-            return collection.stream()
+            final List<?> values = collection.stream()
                     .filter(Objects::nonNull)
-                    .findFirst()
-                    .map(element -> toSingleValue(element, method))
-                    .orElseGet(() -> defaultValue(returnType));
+                    .toList();
+            if (values.size() > 1) {
+                final String errorMsg = String.format("%s#%s takes a single value, but %d values are given.",
+                                                      method.getDeclaringClass().getName(), method.getName(),
+                                                      values.size());
+                throw new WrapperException(errorMsg);
+            }
+            return values.isEmpty() ? defaultValue(returnType) : toSingleValue(values.get(0), method);
         }
         final Object converted = convert(value, returnType);
         if (converted == null) {
@@ -187,7 +192,7 @@ final class ReturnValueAdapter {
             return element;
         }
         if (isModelObject(element)) {
-            // A model object of the wrong type cannot be converted, only left out.
+            // A model object of the wrong type cannot be converted.
             return null;
         }
         return convert(element, elementType);

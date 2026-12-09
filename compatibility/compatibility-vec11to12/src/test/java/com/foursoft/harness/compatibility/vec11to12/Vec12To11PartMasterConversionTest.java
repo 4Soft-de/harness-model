@@ -43,8 +43,10 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Downgrades synthetic VEC 1.2.2 part master data, which consists of exactly the constructs VEC 1.1.3 models
@@ -53,6 +55,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class Vec12To11PartMasterConversionTest {
+
+    private static final Set<Class<?>> WITHOUT_COUNTERPART =
+            Set.of(com.foursoft.harness.vec.v12x.VecRequirementsConformanceSpecification.class,
+                   com.foursoft.harness.vec.v12x.VecTerminalPairingSpecification.class,
+                   com.foursoft.harness.vec.v12x.VecBoltTerminalSpecification.class);
 
     private String sourceXml;
     private VecContent converted;
@@ -63,7 +70,7 @@ class Vec12To11PartMasterConversionTest {
         try (final InputStream inputStream = TestFiles.getInputStream(TestFiles.PART_MASTER_V122)) {
             sourceXml = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
         }
-        converted = Vec1XXReader.createVec11x(readSource(), "part master");
+        converted = Vec1XXReader.createVec11x(readConvertibleSource(), "part master");
         InitializeFields.initializeFields(converted);
         convertedXml = new com.foursoft.harness.vec.v113.VecWriter().writeToString(converted);
     }
@@ -82,34 +89,37 @@ class Vec12To11PartMasterConversionTest {
 
     @Test
     void onlyWhatVec113CannotExpressIsLeftOut() {
-        final String sourceWritten = new com.foursoft.harness.vec.v12x.VecWriter().writeToString(readSource());
+        final String sourceWritten = new com.foursoft.harness.vec.v12x.VecWriter()
+                .writeToString(readConvertibleSource());
 
         final Map<String, String> differences =
                 ElementHistogram.of(sourceWritten).differencesTo(ElementHistogram.of(convertedXml));
 
         assertThat(differences).containsOnly(
-                // RequirementsConformanceSpecification, TerminalPairingSpecification and
-                // BoltTerminalSpecification do not exist in VEC 1.1.3.
-                Map.entry("DocumentVersion/Specification", "9 -> 5"),
-                Map.entry("Specification/Identification", "9 -> 5"),
-                Map.entry("Specification/DescribedPart", "5 -> 3"),
                 // The wire reception specification of the seal moved into its wire end accessory specification.
+                Map.entry("DocumentVersion/Specification", "6 -> 5"),
+                Map.entry("Specification/Identification", "6 -> 5"),
                 Map.entry("WireReceptionSpecification/Identification", "0 -> 1"),
-                Map.entry("Specification/ConformanceStatement", "1 -> 0"),
-                Map.entry("ConformanceStatement/Satisfies", "1 -> 0"),
-                Map.entry("ConformanceStatement/DocumentVersion", "1 -> 0"),
-                Map.entry("Specification/MaxTerminalCount", "1 -> 0"),
                 // Properties added by VEC 1.2.
-                Map.entry("Specification/BoltNominalSize", "2 -> 0"),
+                Map.entry("Specification/BoltNominalSize", "1 -> 0"),
                 Map.entry("Specification/FitRate", "1 -> 0"));
     }
 
     @Test
-    void specificationsWithoutCounterpartAreLeftOut() {
+    void specificationsWithCounterpartAreConverted() {
         assertThat(documentVersion("RING-1").getSpecifications())
                 .extracting(VecSpecification::getIdentification)
                 .containsExactly("GTPS_RING", "RTS_RING", "WRS_RING", "DDS_RING");
-        assertThat(documentVersion("BOLT-1").getSpecifications()).isEmpty();
+    }
+
+    @Test
+    void specificationWithoutCounterpartFailsTheDowngrade() {
+        final VecContent downgraded = Vec1XXReader.createVec11x(readSource(), "part master");
+
+        // Leaving it out would convert the document incompletely without the caller noticing.
+        assertThatThrownBy(() -> InitializeFields.initializeFields(downgraded))
+                .hasStackTraceContaining(com.foursoft.harness.vec.v12x.VecRequirementsConformanceSpecification.class
+                                                 .getName() + " has no counterpart in com.foursoft.harness.vec.v113");
     }
 
     @Test
@@ -147,6 +157,16 @@ class Vec12To11PartMasterConversionTest {
 
         assertThat(downgraded.getVecVersion()).isEqualTo("1.1.2");
         assertThat(source.getVecVersion()).isEqualTo("1.2.2");
+    }
+
+    /**
+     * @return The fixture without the specifications VEC 1.1.3 has no class for, which fail the downgrade.
+     */
+    private com.foursoft.harness.vec.v12x.VecContent readConvertibleSource() {
+        final com.foursoft.harness.vec.v12x.VecContent source = readSource();
+        source.getDocumentVersions().forEach(documentVersion -> documentVersion.getSpecifications()
+                .removeIf(specification -> WITHOUT_COUNTERPART.contains(specification.getClass())));
+        return source;
     }
 
     private com.foursoft.harness.vec.v12x.VecContent readSource() {

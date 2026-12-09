@@ -26,6 +26,7 @@
 package com.foursoft.harness.compatibility.vec12to20;
 
 import com.foursoft.harness.compatibility.core.CompatibilityContext;
+import com.foursoft.harness.compatibility.core.exception.WrapperException;
 import com.foursoft.harness.vec.v12x.VecBridgeTerminalRole;
 import com.foursoft.harness.vec.v12x.VecCavityReference;
 import com.foursoft.harness.vec.v12x.VecComponentConnector;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * VEC 2.x turned single references and single values of VEC 1.2 into lists ({@code IDREF} to {@code IDREFS},
@@ -191,7 +193,19 @@ class Vec12To20CardinalityTest {
     }
 
     @Test
-    void aListReadAsSingleValueYieldsItsFirstElement() {
+    void aListOfOneElementReadAsSingleValueYieldsThatElement() {
+        final CompatibilityContext downgrade = new Vec12XTo20XCompatibilityWrapper().getContext();
+        final com.foursoft.harness.vec.v2x.VecWireElementReference source =
+                new com.foursoft.harness.vec.v2x.VecWireElementReference();
+        source.getConnection().add(v2xConnection("C1"));
+
+        final VecWireElementReference downgraded = downgrade.getWrapperProxyFactory().createProxy(source);
+
+        assertThat(downgraded.getConnection().getIdentification()).isEqualTo("C1");
+    }
+
+    @Test
+    void aListOfSeveralElementsCannotBeReadAsSingleValue() {
         final CompatibilityContext downgrade = new Vec12XTo20XCompatibilityWrapper().getContext();
         final com.foursoft.harness.vec.v2x.VecWireElementReference source =
                 new com.foursoft.harness.vec.v2x.VecWireElementReference();
@@ -200,7 +214,10 @@ class Vec12To20CardinalityTest {
 
         final VecWireElementReference downgraded = downgrade.getWrapperProxyFactory().createProxy(source);
 
-        assertThat(downgraded.getConnection().getIdentification()).isEqualTo("C1");
+        // VEC 1.2 references one connection only; taking one would lose the other without the caller noticing.
+        assertThatThrownBy(downgraded::getConnection)
+                .isInstanceOf(WrapperException.class)
+                .hasMessageEndingWith("#getConnection takes a single value, but 2 values are given.");
     }
 
     private <T> T proxy(final Object source) {

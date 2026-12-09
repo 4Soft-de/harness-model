@@ -36,8 +36,6 @@ import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.implementation.InvocationHandlerAdapter;
 import net.bytebuddy.matcher.ElementMatcher;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -46,8 +44,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import static net.bytebuddy.matcher.ElementMatchers.*;
 
@@ -57,8 +53,6 @@ import static net.bytebuddy.matcher.ElementMatchers.*;
  * Use the {@link WrapperProxyFactoryBuilder} to construct one.
  */
 public final class WrapperProxyFactory {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(WrapperProxyFactory.class);
 
     private static final String CALLBACK = "callback";
     private static final TypeCache<Object> TYPE_CACHE = new TypeCache<>(TypeCache.Sort.SOFT);
@@ -77,12 +71,6 @@ public final class WrapperProxyFactory {
      */
     private final Map<Object, Object> objectByObject = new IdentityHashMap<>();
 
-    /**
-     * Source classes already reported as having no counterpart, so that a model with thousands of such
-     * objects logs each class once instead of once per object.
-     */
-    private final Set<Class<?>> reportedUnmappedClasses = ConcurrentHashMap.newKeySet();
-
     private final ClassMapper classMapper;
     private final WrapperRegistry registry;
 
@@ -96,10 +84,10 @@ public final class WrapperProxyFactory {
      *
      * @param target Object to create the proxy for.
      * @param <T>    Dynamic return type, independent of the given object's class.
-     * @return Proxy for the given class, or {@code null} if the class of the object has no counterpart in
-     * the other version of the model (see {@link ClassMapper#map(Class)}). Such an object cannot be
-     * represented there and is left out of the converted model.
-     * @throws WrapperException In case the proxy couldn't be created.
+     * @return Proxy for the given class.
+     * @throws WrapperException In case the proxy couldn't be created, e.g. because the class of the object has
+     *                          no counterpart in the other version of the model (see
+     *                          {@link ClassMapper#map(Class)}).
      */
     public <T> T createProxy(final Object target) throws WrapperException {
         Objects.requireNonNull(target, "Can not create wrapper/interceptor. The target object is null");
@@ -119,11 +107,10 @@ public final class WrapperProxyFactory {
         final Class<?> classToMap = ClassUtils.getNonProxyClass(target.getClass());
         final Class<?> mappedClass = classMapper.map(classToMap);
         if (mappedClass == null) {
-            if (reportedUnmappedClasses.add(classToMap)) {
-                LOGGER.warn("{} has no counterpart in {} and is left out of the converted model.",
-                            classToMap.getName(), oppositePackageOf(classToMap));
-            }
-            return null;
+            // Leaving the object out would convert the model incompletely without the caller noticing.
+            final String errorMsg = String.format("%s has no counterpart in %s, so it cannot be converted.",
+                                                  classToMap.getName(), oppositePackageOf(classToMap));
+            throw new WrapperException(errorMsg);
         }
 
         final InvocationHandler callback = registry.createInvocationHandler(target);
