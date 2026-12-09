@@ -371,13 +371,12 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
 
 ### Downgrade 1.2.2 -> 1.1.3 (main direction), most important first
 
-1. **WireEndAccessory containment in harness data, no release-note issue (GAP).** In 1.1.3, WireEndAccessoryRole *contains*
-   its WireEndAccessorySpecification and WireEndAccessorySpecification *contains* its
-   WireReceptionSpecification. In 1.2 both are IDREFs. Nothing handles this, so the downgrade writes the
-   referenced 1.2 objects inline. The same xs:ID then appears twice whenever the specification also lives
-   in a DocumentVersion of the same file, or is used by several roles. The result is schema-invalid
-   (duplicate IDs). Fixed for part master data: a WireReceptionSpecification of a WireEndAccessorySpecification
-   of the same document is written inside the latter only. Still open for WireEndAccessoryRoles.
+1. **WireEndAccessory containment, no release-note issue (fixed).** In 1.1.3, WireEndAccessoryRole
+   *contains* its WireEndAccessorySpecification and WireEndAccessorySpecification *contains* its
+   WireReceptionSpecification. In 1.2 both are IDREFs, and the referenced specifications live in the
+   DocumentVersions. Writing them inline would repeat their xs:IDs. A role and an accessory specification
+   whose reception specification is shared or in another document therefore contain a copy, with ids
+   derived from their own. The copies repeat the data, not the ids.
 2. **SealingClass relies on a convention (KBLFRM-811).** The downgrade builds a 1.1.3 SealingClass from
    the RobustnessProperties whose `Class` is "SealingClass", and an AbrasionResistanceClass from those
    whose `Class` is "AbrasionResistance" (the literal VEC 2.x added); the class key is the level. VEC 1.2
@@ -485,7 +484,7 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
 | Change | Versions | Relevant direction | Handling | Where | Status |
 |---|---|---|---|---|---|
 | CapacitorSpecification added; PrimaryPartType +Capacitor | 1.1.3 -> 1.2 | Down | PartVersionWrapper maps Capacitor -> EEComponent; specification R4 | w12to11/PartVersionWrapper.java | PartVersion: covered, lossy. **GAP**: EEComponentRole.EEComponentSpecification -> CapacitorSpecification becomes null; mandatory, so the output is schema-invalid. PartUsage.PrimaryPartUsageType: covered. |
-| WireEndAccessoryRole.WireEndAccessorySpecification and WireEndAccessorySpecification.WireReceptionSpecification: containment (1.1.3) -> IDREF (1.2) | 1.1.3 -> 1.2 | Down | Part master data: w12to11/DocumentVersionWrapper writes a WireReceptionSpecification of a WireEndAccessorySpecification of the same document inside the latter only. | w12to11/DocumentVersionWrapper.java; T11/Vec12To11PartMasterConversionTest | Part master data: covered by test. **GAP** for harness data: a WireEndAccessoryRole contains its specification in 1.1.3, so the specification is written inside the role and again in its part master document (or in several roles) with the same xs:ID, which is schema-invalid. Up 1.1.3 -> 1.2: IDREFs to objects that are not in any DocumentVersion. |
+| WireEndAccessoryRole.WireEndAccessorySpecification and WireEndAccessorySpecification.WireReceptionSpecification: containment (1.1.3) -> IDREF (1.2) | 1.1.3 -> 1.2 | Down | A WireReceptionSpecification referenced by exactly one WireEndAccessorySpecification of its own document is written inside the latter only (w12to11/WireReceptionPlacement). Every other place that contains a specification in 1.1.3 gets a contained copy (core/WrapperProxyFactory#createContainedCopy): every WireEndAccessoryRole, and every WireEndAccessorySpecification whose reception specification is shared or in another document. A copy and everything it contains get an id derived from the id of their container; references stay the objects of the model. | w12to11/WireEndAccessoryRoleWrapper.java; w12to11/WireEndAccessorySpecificationWrapper.java; w12to11/DocumentVersionWrapper.java; T11/Vec12To11ContainedSpecificationsTest; T11/Vec12To11PartMasterConversionTest | covered by test (no xs:ID is written twice). Up 1.1.3 -> 1.2: IDREFs to objects that are not in any DocumentVersion. |
 | ModularSlot/ExtensionSlot.AllowedInserts: PartVersion -> PartRelation (IDREFS in both XSDs; the 1.2.0 overview calls it "refactored modular slot definition") | 1.1.3 -> 1.2 | Down | AllowedInsertsWrapper returns the AccessoryParts of the relations | w12to11/AllowedInsertsWrapper.java | covered, lossy (relation type lost). Up 1.1.3 -> 1.2: **fails** (R2), the PartVersions are no PartRelations. |
 | ModuleList.CompletionComponents: PartOccurrence -> OccurrenceOrUsage (binding) | 1.1.3 -> 1.2 | Down | R2 element filter drops PartUsages | core/wrapper/ReturnValueAdapter.java | covered, lossy |
 | TapingDirection: open (Left/Right) -> closed (FromStart/FromEnd) | 1.1.3 -> 1.2 | Down | see KBLFRM-820 | M11 | covered, lossy |

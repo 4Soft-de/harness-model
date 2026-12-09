@@ -29,16 +29,12 @@ import com.foursoft.harness.compatibility.core.CompatibilityContext;
 import com.foursoft.harness.compatibility.core.wrapper.ReflectionBasedWrapper;
 import com.foursoft.harness.compatibility.core.wrapper.Wraps;
 import com.foursoft.harness.vec.v113.VecSpecification;
-import com.foursoft.harness.vec.v12x.VecWireEndAccessorySpecification;
+import com.foursoft.harness.vec.v12x.VecWireReceptionSpecification;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -47,6 +43,8 @@ import java.util.stream.Collectors;
  */
 @Wraps(com.foursoft.harness.vec.v12x.VecDocumentVersion.class)
 public class DocumentVersionWrapper extends ReflectionBasedWrapper {
+
+    private final WireReceptionPlacement placement = new WireReceptionPlacement();
 
     private List<VecSpecification> specifications;
 
@@ -93,21 +91,15 @@ public class DocumentVersionWrapper extends ReflectionBasedWrapper {
     /**
      * VEC 1.2 references the wire reception specification of a wire end accessory specification, VEC 1.1
      * contains it there. Listing it in the document as well would write it twice, with the same id. So a wire
-     * reception specification of a wire end accessory specification of this document is only written inside
-     * the latter.
+     * reception specification that is written inside its accessory specification (see
+     * {@link WireReceptionPlacement}) is left out of the document.
      */
     private List<VecSpecification> createSpecifications() {
-        final List<com.foursoft.harness.vec.v12x.VecSpecification> sourceSpecifications =
-                getResultList("getSpecifications", com.foursoft.harness.vec.v12x.VecSpecification.class);
-        final Set<Object> containedInAccessories = Collections.newSetFromMap(new IdentityHashMap<>());
-        sourceSpecifications.stream()
-                .filter(VecWireEndAccessorySpecification.class::isInstance)
-                .map(VecWireEndAccessorySpecification.class::cast)
-                .map(VecWireEndAccessorySpecification::getWireReceptionSpecification)
-                .filter(Objects::nonNull)
-                .forEach(containedInAccessories::add);
-        return sourceSpecifications.stream()
-                .filter(specification -> !containedInAccessories.contains(specification))
+        final com.foursoft.harness.vec.v12x.VecDocumentVersion document =
+                (com.foursoft.harness.vec.v12x.VecDocumentVersion) getTarget();
+        return getResultList("getSpecifications", com.foursoft.harness.vec.v12x.VecSpecification.class).stream()
+                .filter(specification -> !(specification instanceof final VecWireReceptionSpecification reception
+                        && placement.isWrittenInsideItsAccessory(reception, document)))
                 .map(getContext().getWrapperProxyFactory()::createProxy)
                 .filter(VecSpecification.class::isInstance)
                 .map(VecSpecification.class::cast)

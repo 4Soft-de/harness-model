@@ -71,6 +71,12 @@ public final class WrapperProxyFactory {
      */
     private final Map<Object, Object> objectByObject = new IdentityHashMap<>();
 
+    /**
+     * The source object of every proxy this factory created, contained copies included, so that a contained copy
+     * can copy what the copied object contains.
+     */
+    private final Map<Object, Object> targetByProxy = new IdentityHashMap<>();
+
     private final ClassMapper classMapper;
     private final WrapperRegistry registry;
 
@@ -92,17 +98,51 @@ public final class WrapperProxyFactory {
     public <T> T createProxy(final Object target) throws WrapperException {
         Objects.requireNonNull(target, "Can not create wrapper/interceptor. The target object is null");
 
-        final Object wrapper = objectByObject.computeIfAbsent(target, t -> {
-            try {
-                return create(t);
-            } catch (final InstantiationException | IllegalAccessException | NoSuchFieldException e) {
-                throw new WrapperException("Can not create wrapper / interceptor.", e);
-            }
-        });
+        final Object wrapper = objectByObject.computeIfAbsent(
+                target, t -> createRegistered(t, registry.createInvocationHandler(t)));
         return (T) wrapper;
     }
 
-    private <T> T create(final Object target)
+    /**
+     * Creates a copy of the proxy of the given object, with another xs:ID.
+     * <p>
+     * One version of a model may contain an object that the other version only references, so that the object
+     * has to be written at several places of the converted document, while an xs:ID may occur only once. The
+     * copy has the given id. What the object contains is copied as well, with an id derived from the id of the
+     * copy; what it references is not copied. Every call creates a new copy.
+     *
+     * @param target Object to create the copy for.
+     * @param xmlId  The xs:ID of the copy.
+     * @param <T>    Dynamic return type, independent of the given object's class.
+     * @return A new proxy for the given object.
+     * @throws WrapperException In case the proxy couldn't be created.
+     */
+    public <T> T createContainedCopy(final Object target, final String xmlId) throws WrapperException {
+        Objects.requireNonNull(target, "Can not create a contained copy. The target object is null");
+        return createRegistered(target, new ContainedCopyHandler(this, registry.createInvocationHandler(target),
+                                                                 xmlId));
+    }
+
+    /**
+     * @param proxy Object which may be a proxy of this factory.
+     * @return The object the given proxy (or contained copy) was created for, {@code null} if it is no proxy
+     * of this factory.
+     */
+    Object getTarget(final Object proxy) {
+        return targetByProxy.get(proxy);
+    }
+
+    private <T> T createRegistered(final Object target, final InvocationHandler callback) {
+        try {
+            final T proxy = create(target, callback);
+            targetByProxy.put(proxy, target);
+            return proxy;
+        } catch (final InstantiationException | IllegalAccessException | NoSuchFieldException e) {
+            throw new WrapperException("Can not create wrapper / interceptor.", e);
+        }
+    }
+
+    private <T> T create(final Object target, final InvocationHandler callback)
             throws InstantiationException, IllegalAccessException, NoSuchFieldException {
         final Class<?> classToMap = ClassUtils.getNonProxyClass(target.getClass());
         final Class<?> mappedClass = classMapper.map(classToMap);
@@ -113,7 +153,6 @@ public final class WrapperProxyFactory {
             throw new WrapperException(errorMsg);
         }
 
-        final InvocationHandler callback = registry.createInvocationHandler(target);
         // The proxy type depends on the source class AND on the class it is mapped to: the same source class
         // is mapped to different classes by different mappers (e.g. VEC 1.2 to 1.1.3 and to 2.x), and the
         // cache is shared by all factories of the JVM. The key must be ordered: mapping A to B and B to A
