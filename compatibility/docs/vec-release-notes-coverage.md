@@ -107,7 +107,7 @@ which call every getter and setter of every model class in both directions.
 | KBLFRM-793 | CompatibilityStatement/Specification removed | classes removed | Down | backRef `refCompatibilityStatement` on v12x AbstractSlot, Cavity, CavityPartSpecification, CavitySpecification, ConnectorHousingSpecification, TerminalSpecification, WireSpecification | M11 | covered (nothing to convert) |
 | KBLFRM-794 | Open enum FuseType | string -> open enum | Down | R1 | - | covered |
 | KBLFRM-796 | Docs of MultiContact | doc only | - | none needed | - | covered |
-| KBLFRM-799 | "Power" split in PinComponentType | open literals +PowerSupply, +PowerDistribution, +NotConnected; -Power, -"Not connected" | Down | R1 string pass-through, no literal mapping | - | covered, lossy (valid, because 1.1.3 PinComponentType is a plain string, but "PowerSupply"/"PowerDistribution"/"NotConnected" are not mapped back to "Power"/"Not connected", which 1.1.3 consumers know) |
+| KBLFRM-799 | "Power" split in PinComponentType | open literals +PowerSupply, +PowerDistribution, +NotConnected; -Power, -"Not connected" | Down | Literal mapping (`vec11to12/util/PinComponentTypeMapping`): PowerSupply and PowerDistribution -> Power, NotConnected -> "Not connected"; any other value is kept (open in both versions). Setters map the other way. Up 1.1.3 -> 1.2 maps Power -> PowerSupply with a warning and "Not connected" -> NotConnected. | w12to11/PinComponentWrapper.java; w11to12/PinComponentWrapper.java | covered by test (T11/Vec11To12PinComponentTypeTest), lossy: 1.1.3 cannot tell a supplying from a distributing pin. Without the mapping the 1.2 literals were valid against the plain 1.1.3 schema only, not against the strict one (#388). |
 | KBLFRM-800 | DocumentTypes for symbols | open literals +SchematicSymbol, +NetworkSymbol | Down | R1 | - | covered |
 | KBLFRM-804 | Plugging compatibility of HousingComponent | HousingComponent +CompatibleTypes | Down | R6 | - | covered, lossy |
 | KBLFRM-811 | SealingClass/AbrasionResistanceClass -> RobustnessProperties | SealingClass and AbrasionResistanceClass removed from CavityPart-, ConnectorHousing-, Grommet-, TerminalSpecification and WireProtectionSpecification | Down | The robustness data itself is kept (GTPS.RobustnessProperties exists in 1.1.3, R1). Wrappers rebuild SealingClass and AbrasionResistanceClass from the RobustnessProperties of the GTPS in the same document whose `Class` is "SealingClass" or "AbrasionResistance"; the class key is the level. Entries with HasRobustness = false or without class key are skipped with a warning, as 1.1.3 can state neither. | w12to11/specification/AbstractSpecificationReflectionBasedWrapper.java; w12to11/specification/wireprotection/WireProtectionSpecificationWrapper.java | covered by test (Vec12To11RemodelledPropertiesTest). AbrasionResistance is the literal VEC 2.x added (KBLFRM-1022); "SealingClass" is a convention, VEC 1.2 has no literal for it. Lossy: a sealing class is an IP code, which VEC 1.2 may also state as SolidParticleProtection and LiquidIngressProtection (ISO 20653); those are not combined into a sealing class. The first GTPS of a multi-part document is used for every specification. Zone.RequiredSealingClass is always empty (M11). Up 1.1.3 -> 1.2 does not convert SealingClass/AbrasionResistanceClass at all (lost). |
@@ -310,7 +310,7 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
 | KBLFRM-1188 | More classes inherit ExtendableElement | about 40 classes base none -> ExtendableElement | Up | R5 extendableElementPropertiesPlus (referencedExternalDocuments, customProperties, refExternalMapping, refReusage) on every affected 1.2 class. The scan finds no 2.x getter left over. | M20 (e.g. 65, 85, 86, 101, 126, 136-138, 158, 160, 163, 168, 169, 175, 187, 192-200, 209, 214-227) | covered |
 | KBLFRM-1193 | Tolerance boundaries | doc only | - | none needed | - | covered |
 | KBLFRM-1194 | DocumentType ProcessingInstruction | open literal | Up | R1 | - | covered |
-| KBLFRM-1196 | PinComponentType PowerDistributionLimited | open literal | Up | R1 | - | covered |
+| KBLFRM-1196 | PinComponentType PowerDistributionLimited | open literal | Up | R1. Down 2.x -> 1.2 maps PowerDistributionLimited -> PowerDistribution. | w20to12/PinComponentWrapper.java | covered by test (T20/Vec12To20PinComponentTypeTest); down lossy (whether the pin is limited) |
 | KBLFRM-1197 | OpticalTissueDensity -> OpticalCoverage | ShieldSpecification +OpticalCoverage (double); OpticalTissueDensity deprecated | Up | R5 value `opticalCoverage` (null); OpticalTissueDensity R1 | M20 | covered (the old value stays in the deprecated property and is not converted) |
 | KBLFRM-1198 | ArcDegree/-Minute/-Second | OtherUnitName (closed enum) +ArcDegree, +ArcMinute, +ArcSecond | Up | none needed | - | covered. The 2.x -> 1.2 direction would need something: R7 makes the required OtherUnit.OtherUnitName null, so the 1.2 output is schema-invalid. |
 | KBLFRM-1203 | Docs ISO 6722 | doc only | - | none needed | - | covered |
@@ -415,9 +415,9 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
    - All new 1.2 properties are dropped (R6), e.g. FitRate, Signal.DataRate/CurrentType,
      DigitalRepresentationIndex, Unconnected, Connection/ConnectionGroup traceability, SubType, AliasId,
      Abbreviation, CompatibleTypes, ReferencedExternalDocuments.
-   - New open-enum literals reach 1.1.3 as plain strings and are not mapped back to 1.1.3 literals
-     (PinComponentType PowerSupply/PowerDistribution/NotConnected instead of Power/"Not connected",
-     SignalSubType MOST).
+   - PinComponentType PowerSupply and PowerDistribution both become Power (KBLFRM-799).
+   - Other new open-enum literals reach 1.1.3 as plain strings and are not mapped back to 1.1.3 literals
+     (SignalSubType MOST).
 
 ### Upgrade 1.2.2 -> 2.2.0 (important direction)
 
@@ -446,7 +446,10 @@ Rows marked "open enum" are string -> OpenEnumeration changes. Both bindings typ
   - The 2.1 role subclasses (FuseRole, TubeRole, MultiCavityPlugRole, ...) and HoleTerminalRole fail the
     conversion (R4).
   - Several outlets of a CableLeadThrough are reduced to the first one (warning).
+  - PinComponentType PowerDistributionLimited becomes PowerDistribution (KBLFRM-1196).
 - **1.1.3 -> 1.2.**
+  - PinComponentType Power becomes PowerSupply (warning), as 1.1.3 does not say whether the pin supplies its
+    own component or distributes power (KBLFRM-799).
   - CavityAddOn.Type is mandatory in 1.2 and comes out null (M11, KBLFRM-816).
   - SealingClass/AbrasionResistanceClass are not converted to RobustnessProperties.
   - AllowedInserts fail the conversion (R2): they are PartVersions, while 1.2 expects PartRelations.
