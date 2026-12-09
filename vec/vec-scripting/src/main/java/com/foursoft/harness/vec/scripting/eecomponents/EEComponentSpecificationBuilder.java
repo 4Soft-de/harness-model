@@ -30,6 +30,7 @@ import com.foursoft.harness.vec.scripting.VecSession;
 import com.foursoft.harness.vec.scripting.core.PartOrUsageRelatedSpecificationBuilder;
 import com.foursoft.harness.vec.scripting.core.SpecificationLocator;
 import com.foursoft.harness.vec.scripting.core.SpecificationRegistry;
+import com.foursoft.harness.vec.scripting.factories.NumericalValueFactory;
 import com.foursoft.harness.vec.scripting.schematic.ComponentNodeLookup;
 import com.foursoft.harness.vec.v2x.*;
 
@@ -99,6 +100,21 @@ public class EEComponentSpecificationBuilder<T extends VecEEComponentSpecificati
                 pin.setComponentPort(port);
             }
         }
+
+        return this;
+    }
+
+    /**
+     * Adds a {@link VecNumericalValueProperty} as custom property, e.g. for a technical value that has no attribute
+     * in the specification class.
+     */
+    public EEComponentSpecificationBuilder<T> withNumericalValueProperty(final String propertyType, final double value,
+                                                                         final VecUnit unit) {
+        final VecNumericalValueProperty property = new VecNumericalValueProperty();
+        property.setPropertyType(propertyType);
+        property.setValue(NumericalValueFactory.value(value, unit));
+
+        eeComponentSpecification.getCustomProperties().add(property);
 
         return this;
     }
