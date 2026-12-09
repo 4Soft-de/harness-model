@@ -40,6 +40,7 @@ import java.lang.reflect.Method;
 public class BuildingBlockSpecification3DWrapper extends ReflectionBasedWrapper {
 
     private Object zone;
+    private boolean zoneSet;
 
     /**
      * Creates this wrapper.
@@ -54,16 +55,18 @@ public class BuildingBlockSpecification3DWrapper extends ReflectionBasedWrapper 
     @Override
     protected Object wrapObject(final Object obj, final Method method, final Object[] allArguments) throws Throwable {
         if ("getZone".equals(method.getName())) {
-            if (zone == null) {
+            if (!zoneSet) {
                 zone = getResultObject("getTopologyZone", VecTopologyZone.class, allArguments)
                         .map(getContext().getWrapperProxyFactory()::createProxy)
                         .orElse(null);
+                zoneSet = true;
             }
             return zone;
         }
         if ("setZone".equals(method.getName())) {
             // The wrapped VEC 1.2 object takes a VEC 1.2 topology zone only, so the value is kept here.
             zone = allArguments[0];
+            zoneSet = true;
             return null;
         }
 

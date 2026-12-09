@@ -132,6 +132,24 @@ class Vec12To11RemodelledPropertiesTest {
                 .returns("ISO 20653", com.foursoft.harness.vec.v113.VecSealingClass::getClassReferenceSystem);
     }
 
+    @Test
+    void zoneOfABuildingBlockIsItsTopologyZoneUntilSetOtherwise() {
+        final com.foursoft.harness.vec.v12x.VecTopologyZone topologyZone =
+                new com.foursoft.harness.vec.v12x.VecTopologyZone();
+        topologyZone.setIdentification("Z1");
+        final com.foursoft.harness.vec.v12x.VecBuildingBlockSpecification3D source =
+                new com.foursoft.harness.vec.v12x.VecBuildingBlockSpecification3D();
+        source.setTopologyZone(topologyZone);
+
+        final com.foursoft.harness.vec.v113.VecBuildingBlockSpecification3D downgraded = proxy(source);
+        final String zoneRead = downgraded.getZone().getIdentification();
+        downgraded.setZone(null);
+
+        assertThat(zoneRead).isEqualTo("Z1");
+        // Removing the zone sticks, instead of reading the topology zone of the source again.
+        assertThat(downgraded.getZone()).isNull();
+    }
+
     private void inDocumentWith(final com.foursoft.harness.vec.v12x.VecSpecification specification,
                                 final com.foursoft.harness.vec.v12x.VecRobustnessProperties... robustness) {
         final com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification gtps =
