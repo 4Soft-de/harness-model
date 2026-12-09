@@ -43,6 +43,8 @@ import static com.foursoft.harness.compatibility.core.PropertyAddition.*;
  */
 public class Vec11XTo12XClassMapper extends NameBasedClassMapper implements PropertyAdditionProvider {
 
+    private static final String REF_COMPATIBILITY_STATEMENT = "refCompatibilityStatement";
+
     private final Map<Class<?>, Class<?>> classMap;
     private final PurePropertyAdditions propertyAdditions;
 
@@ -165,18 +167,18 @@ public class Vec11XTo12XClassMapper extends NameBasedClassMapper implements Prop
                 .register(com.foursoft.harness.vec.v12x.VecWireGrouping.class,
                           renamed("relatedWireRole", "relatedWireElementReference"))
                 // Back references to classes VEC 1.2 removed.
-                .register(com.foursoft.harness.vec.v12x.VecAbstractSlot.class, backRef("refCompatibilityStatement"))
-                .register(com.foursoft.harness.vec.v12x.VecCavity.class, backRef("refCompatibilityStatement"))
+                .register(com.foursoft.harness.vec.v12x.VecAbstractSlot.class, backRef(REF_COMPATIBILITY_STATEMENT))
+                .register(com.foursoft.harness.vec.v12x.VecCavity.class, backRef(REF_COMPATIBILITY_STATEMENT))
                 .register(com.foursoft.harness.vec.v12x.VecCavityPartSpecification.class,
-                          backRef("refCompatibilityStatement"))
+                          backRef(REF_COMPATIBILITY_STATEMENT))
                 .register(com.foursoft.harness.vec.v12x.VecCavitySpecification.class,
-                          backRef("refCompatibilityStatement"))
+                          backRef(REF_COMPATIBILITY_STATEMENT))
                 .register(com.foursoft.harness.vec.v12x.VecConnectorHousingSpecification.class,
-                          backRef("refCompatibilityStatement"))
+                          backRef(REF_COMPATIBILITY_STATEMENT))
                 .register(com.foursoft.harness.vec.v12x.VecTerminalSpecification.class,
-                          backRef("refCompatibilityStatement"))
+                          backRef(REF_COMPATIBILITY_STATEMENT))
                 .register(com.foursoft.harness.vec.v12x.VecWireSpecification.class,
-                          backRef("refCompatibilityStatement"))
+                          backRef(REF_COMPATIBILITY_STATEMENT))
                 .register(com.foursoft.harness.vec.v12x.VecConductorSpecification.class, backRef("refContactSystem"))
                 .register(com.foursoft.harness.vec.v12x.VecPartVersion.class, backRef("refContactSystem"),
                           backRef("refExtensionSlot"), backRef("refModularSlot"))

@@ -64,7 +64,7 @@ public enum VecVersion {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(VecVersion.class);
 
-    private static final Pattern VEC_VERSION_ELEMENT = Pattern.compile("<VecVersion>\\s*([^<]*?)\\s*</VecVersion>");
+    private static final Pattern VEC_VERSION_ELEMENT = Pattern.compile("<VecVersion>([^<]*)</VecVersion>");
 
     private final String identifier;
     private final List<String> knownVersions;

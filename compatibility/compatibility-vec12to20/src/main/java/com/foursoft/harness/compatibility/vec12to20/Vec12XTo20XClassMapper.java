@@ -45,6 +45,8 @@ import static com.foursoft.harness.compatibility.core.PropertyAddition.*;
  */
 public class Vec12XTo20XClassMapper extends NameBasedClassMapper implements PropertyAdditionProvider {
 
+    private static final String WIRE_RECEPTION_TYPE = "wireReceptionType";
+
     private final Map<Class<?>, Class<?>> explicitClassMappings;
     private final PurePropertyAdditions propertyAdditions;
 
@@ -275,7 +277,7 @@ public class Vec12XTo20XClassMapper extends NameBasedClassMapper implements Prop
                           value("absoluteSealPosition"), value("coreCrimpSize"),
                           value("corePullOffForce"), value("insulationCrimpSize"),
                           value("insulationPullOffForce"), value("pullOffForce"),
-                          value("wireReceptionType"), value("wireTipProtrusion"))
+                          value(WIRE_RECEPTION_TYPE), value("wireTipProtrusion"))
                 .register(VecWireProtectionRole.class,
                           list("materialLengths"), backRef("refWireProtectionGroup"))
                 .register(VecWireReception.class, value("rotation"))
@@ -289,7 +291,7 @@ public class Vec12XTo20XClassMapper extends NameBasedClassMapper implements Prop
                           value("sheetThickness"), value("wireTipProtrusion"),
                           list("coreCrimpDetails"),
                           // WireReceptionType [0..1] became [0..*].
-                          renamed("wireReceptionTypes", "wireReceptionType"))
+                          renamed("wireReceptionTypes", WIRE_RECEPTION_TYPE))
                 // ── VEC 2.X.X read as VEC 1.2.X: properties VEC 2.x removed, renamed or made a list ──────────
                 .register(com.foursoft.harness.vec.v2x.VecComponentNode.class, backRef("refConnectorHousingRole"))
                 .register(com.foursoft.harness.vec.v2x.VecPlacementPoint.class, backRef("refCableLeadThrough"))
@@ -298,7 +300,7 @@ public class Vec12XTo20XClassMapper extends NameBasedClassMapper implements Prop
                 .register(com.foursoft.harness.vec.v2x.VecPinWireMappingSpecification.class,
                           renamed("pinWireMappingPoint", "pinWireMappingPoints"))
                 .register(com.foursoft.harness.vec.v2x.VecWireReceptionSpecification.class,
-                          renamed("wireReceptionType", "wireReceptionTypes"))
+                          renamed(WIRE_RECEPTION_TYPE, "wireReceptionTypes"))
                 // A tolerance is no ExtendableElement any more.
                 .register(com.foursoft.harness.vec.v2x.VecTolerance.class, extendableElementPropertiesPlus())
         ;

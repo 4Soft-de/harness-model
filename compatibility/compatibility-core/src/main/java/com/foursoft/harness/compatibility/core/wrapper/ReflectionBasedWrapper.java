@@ -101,8 +101,9 @@ public class ReflectionBasedWrapper implements InvocationHandler, CompatibilityW
                     registerListProperty(l.propertyName());
                 } else if (addition instanceof final PropertyAddition.BackRef b) {
                     registerBackRefProperty(b.propertyName());
-                } else if (addition instanceof final PropertyAddition.Renamed renamed) {
-                    registerRenamedProperty(renamed.propertyName(), renamed.sourcePropertyName());
+                } else if (addition instanceof PropertyAddition.Renamed(
+                        final String propertyName, final String sourcePropertyName)) {
+                    registerRenamedProperty(propertyName, sourcePropertyName);
                 }
             }
         }
