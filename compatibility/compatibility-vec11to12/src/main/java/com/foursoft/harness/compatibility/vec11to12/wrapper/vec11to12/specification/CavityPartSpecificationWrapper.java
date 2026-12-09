@@ -61,8 +61,8 @@ public class CavityPartSpecificationWrapper extends DefaultWrapper {
 
     public List<VecSize> createVecSize(final VecValueRange range, final Context context) {
         final List<VecSize> tmpVecSizes = new ArrayList<>();
-        tmpVecSizes.add(createSize(range, range.getMinimum(), context));
-        tmpVecSizes.add(createSize(range, range.getMaximum(), context));
+        tmpVecSizes.add(createSize(range, range.getMinimum(), "CavityDimension_Minimum", context));
+        tmpVecSizes.add(createSize(range, range.getMaximum(), "CavityDimension_Maximum", context));
         return tmpVecSizes;
     }
 
@@ -80,18 +80,22 @@ public class CavityPartSpecificationWrapper extends DefaultWrapper {
         return super.wrapObject(obj, method, allArguments);
     }
 
-    private VecSize createSize(final VecValueRange range, final double value, final Context context) {
+    private VecSize createSize(final VecValueRange range, final double value, final String suffix,
+                               final Context context) {
         final VecSize tempVecSize = new VecSize();
-        tempVecSize.setXmlId(IdCreator.generateXmlId(tempVecSize));
+        tempVecSize.setXmlId(IdCreator.deriveXmlId(getTarget(), suffix));
 
         final VecNumericalValue vecNumericalValue = new VecNumericalValue();
-        vecNumericalValue.setXmlId(IdCreator.generateXmlId(vecNumericalValue));
-        vecNumericalValue.setUnitComponent(
-                context.getWrapperProxyFactory().createProxy(range.getUnitComponent()));
+        vecNumericalValue.setXmlId(IdCreator.deriveXmlId(getTarget(), suffix + "_Height"));
+        if (range.getUnitComponent() != null) {
+            vecNumericalValue.setUnitComponent(
+                    context.getWrapperProxyFactory().createProxy(range.getUnitComponent()));
+        }
         vecNumericalValue.setValueComponent(value);
 
         tempVecSize.setHeight(vecNumericalValue);
-        tempVecSize.setWidth(WrapperUtils.copyVec12xNumericalValue(vecNumericalValue));
+        tempVecSize.setWidth(WrapperUtils.copyVec12xNumericalValue(
+                vecNumericalValue, IdCreator.deriveXmlId(getTarget(), suffix + "_Width")));
         return tempVecSize;
     }
 

@@ -100,7 +100,7 @@ public class WireProtectionSpecificationWrapper extends AbstractSpecificationRef
         return robustnessPropertiesOfClass(gtps, ABRASION_RESISTANCE).stream()
                 .map(c -> {
                     final VecAbrasionResistanceClass abrasionResistanceClass = new VecAbrasionResistanceClass();
-                    abrasionResistanceClass.setXmlId(IdCreator.generateXmlId(VecAbrasionResistanceClass.class));
+                    abrasionResistanceClass.setXmlId(IdCreator.deriveXmlId(c, "AbrasionResistanceClass"));
                     abrasionResistanceClass.setClassKey(c.getClassKey());
                     abrasionResistanceClass.setReferenceSystem(c.getClassReferenceSystem());
                     return abrasionResistanceClass;

@@ -76,8 +76,7 @@ public class CableLeadThroughWrapper extends DefaultWrapper {
         final VecPlacementPoint wrappedPlacementPoint = getContext().getWrapperProxyFactory().createProxy(
                 placementPoint);
         final VecCableLeadThroughOutlet outlet = new VecCableLeadThroughOutlet();
-        // An xs:ID has to be an NCName, so it must not start with a digit as a bare UUID may.
-        outlet.setXmlId(IdCreator.generateXmlId(outlet));
+        outlet.setXmlId(IdCreator.deriveXmlId(getTarget(), "Outlet"));
         outlet.setPlacementPoint(wrappedPlacementPoint);
         outlet.setIdentification("CableLeadThroughOutlet_" + placementPoint.getIdentification());
         return outlet;

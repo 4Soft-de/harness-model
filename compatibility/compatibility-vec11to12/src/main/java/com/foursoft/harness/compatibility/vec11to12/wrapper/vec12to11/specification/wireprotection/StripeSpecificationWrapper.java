@@ -78,7 +78,7 @@ public class StripeSpecificationWrapper extends WireProtectionSpecificationWrapp
                 .map(getContext().getWrapperProxyFactory()::createProxy)
                 .map(VecNumericalValue.class::cast)
                 .ifPresent(thickness -> {
-                    final String xmlId = IdCreator.generateXmlId(VecNumericalValueProperty.class);
+                    final String xmlId = IdCreator.deriveXmlId(getTarget(), "Thickness");
                     final VecNumericalValueProperty vecNumericalValueProperty = new VecNumericalValueProperty();
                     vecNumericalValueProperty.setXmlId(xmlId);
                     vecNumericalValueProperty.setPropertyType("Thickness");

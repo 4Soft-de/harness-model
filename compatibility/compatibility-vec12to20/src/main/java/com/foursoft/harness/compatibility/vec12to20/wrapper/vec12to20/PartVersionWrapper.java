@@ -65,7 +65,7 @@ public class PartVersionWrapper extends DefaultWrapper {
                 getResultObject("getPreferredUseCase", String.class)
                         .filter(text -> !text.isBlank())
                         .ifPresent(text -> preferredUseCases.add(
-                                wrapToGerman(text, IdCreator.generateXmlId(VecLocalizedString.class))));
+                                wrapToGerman(text, IdCreator.deriveXmlId(getTarget(), "PreferredUseCase"))));
             }
             return preferredUseCases;
         }

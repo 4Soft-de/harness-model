@@ -56,12 +56,10 @@ public class NURBSCurveWrapper extends DefaultWrapper {
         super(context, target);
     }
 
-    private static VecNURBSControlPoint convertToNurbsControlPoint(final VecCartesianPoint3D point,
-                                                                   final Object parent) {
+    private VecNURBSControlPoint convertToNurbsControlPoint(final VecCartesianPoint3D point, final Object parent) {
         final VecNURBSControlPoint vecNURBSControlPoint = new VecNURBSControlPoint();
         vecNURBSControlPoint.setCartesianPoint3D(point);
-        final String xmlId = IdCreator.generateXmlId(vecNURBSControlPoint);
-        vecNURBSControlPoint.setXmlId(xmlId);
+        vecNURBSControlPoint.setXmlId(IdCreator.deriveXmlId(point, "NURBSControlPoint"));
         vecNURBSControlPoint.setWeight(1.0);
         ReflectionUtils.setParentRelationship(vecNURBSControlPoint, "parentNURBSCurve", parent);
         return vecNURBSControlPoint;

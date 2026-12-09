@@ -122,7 +122,7 @@ public abstract class AbstractSpecificationReflectionBasedWrapper extends Reflec
 
     private VecSealingClass createVecSealingClass(final VecRobustnessProperties c) {
         final VecSealingClass sealingClass = new VecSealingClass();
-        sealingClass.setXmlId(IdCreator.generateXmlId(VecSealingClass.class));
+        sealingClass.setXmlId(IdCreator.deriveXmlId(c, "SealingClass"));
         sealingClass.setClassKey(c.getClassKey());
         sealingClass.setClazz(c.getClazz());
         sealingClass.setClassReferenceSystem(c.getClassReferenceSystem());
