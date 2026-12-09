@@ -31,8 +31,6 @@ import com.foursoft.harness.compatibility.core.wrapper.Wraps;
 import com.foursoft.harness.compatibility.vec11to12.wrapper.vec12to11.specification.AbstractSpecificationReflectionBasedWrapper;
 import com.foursoft.harness.vec.v113.VecAbrasionResistanceClass;
 import com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -45,8 +43,6 @@ import java.util.stream.Collectors;
  */
 @Wraps(com.foursoft.harness.vec.v12x.VecWireProtectionSpecification.class)
 public class WireProtectionSpecificationWrapper extends AbstractSpecificationReflectionBasedWrapper {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(WireProtectionSpecificationWrapper.class);
 
     /**
      * The robustness class of abrasion resistance. The open enumeration of VEC 1.2 has no literal for it; this
@@ -101,8 +97,7 @@ public class WireProtectionSpecificationWrapper extends AbstractSpecificationRef
 
         // VEC 1.2 models the abrasion resistance as robustness properties: the class names the influence, the
         // class key the level, as the class key of VEC 1.1 does.
-        return gtps.getRobustnessProperties().stream()
-                .filter(c -> ABRASION_RESISTANCE.equalsIgnoreCase(c.getClazz()))
+        return robustnessPropertiesOfClass(gtps, ABRASION_RESISTANCE).stream()
                 .map(c -> {
                     final VecAbrasionResistanceClass abrasionResistanceClass = new VecAbrasionResistanceClass();
                     abrasionResistanceClass.setXmlId(IdCreator.generateXmlId(VecAbrasionResistanceClass.class));

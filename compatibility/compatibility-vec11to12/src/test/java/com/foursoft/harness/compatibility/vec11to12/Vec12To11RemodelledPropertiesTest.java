@@ -30,6 +30,8 @@ import com.foursoft.harness.vec.v113.VecPartRelationType;
 import com.foursoft.harness.vec.v113.VecPrimaryPartType;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -92,17 +94,14 @@ class Vec12To11RemodelledPropertiesTest {
 
     @Test
     void abrasionResistanceClassesAreTheRobustnessPropertiesOfTheirClass() {
-        final com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification gtps =
-                new com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification();
-        gtps.getRobustnessProperties().add(robustness("AbrasionResistance", "B", "VDA"));
-        gtps.getRobustnessProperties().add(robustness("LiquidIngressProtection", "7", "ISO 20653"));
         final com.foursoft.harness.vec.v12x.VecWireProtectionSpecification source =
                 new com.foursoft.harness.vec.v12x.VecWireProtectionSpecification();
-        final com.foursoft.harness.vec.v12x.VecDocumentVersion documentVersion =
-                new com.foursoft.harness.vec.v12x.VecDocumentVersion();
-        documentVersion.getSpecifications().add(gtps);
-        documentVersion.getSpecifications().add(source);
-        source.setParentDocumentVersion(documentVersion);
+        inDocumentWith(source,
+                       robustness("AbrasionResistance", "B", "VDA", true),
+                       robustness("LiquidIngressProtection", "7", "ISO 20653", true),
+                       // VEC 1.1 can state neither that the part is not resistant, nor a class without level.
+                       robustness("AbrasionResistance", "C", "VDA", false),
+                       robustness("AbrasionResistance", null, "VDA", true));
 
         final com.foursoft.harness.vec.v113.VecWireProtectionSpecification downgraded = proxy(source);
 
@@ -113,14 +112,48 @@ class Vec12To11RemodelledPropertiesTest {
                 .returns("VDA", com.foursoft.harness.vec.v113.VecAbrasionResistanceClass::getReferenceSystem);
     }
 
+    @Test
+    void sealingClassesAreTheRobustnessPropertiesOfTheirClass() {
+        final com.foursoft.harness.vec.v12x.VecGrommetSpecification source =
+                new com.foursoft.harness.vec.v12x.VecGrommetSpecification();
+        inDocumentWith(source,
+                       robustness("SealingClass", "IP67", "ISO 20653", true),
+                       // A class key of "SealingClass" is the level, not the influence.
+                       robustness("LiquidIngressProtection", "SealingClass", "ISO 20653", true),
+                       robustness("SealingClass", "IP54", "ISO 20653", false),
+                       robustness("SealingClass", null, "ISO 20653", true));
+
+        final com.foursoft.harness.vec.v113.VecGrommetSpecification downgraded = proxy(source);
+
+        assertThat(downgraded.getSealingClasses())
+                .singleElement()
+                .returns("SealingClass", com.foursoft.harness.vec.v113.VecSealingClass::getClazz)
+                .returns("IP67", com.foursoft.harness.vec.v113.VecSealingClass::getClassKey)
+                .returns("ISO 20653", com.foursoft.harness.vec.v113.VecSealingClass::getClassReferenceSystem);
+    }
+
+    private void inDocumentWith(final com.foursoft.harness.vec.v12x.VecSpecification specification,
+                                final com.foursoft.harness.vec.v12x.VecRobustnessProperties... robustness) {
+        final com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification gtps =
+                new com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification();
+        gtps.getRobustnessProperties().addAll(List.of(robustness));
+        final com.foursoft.harness.vec.v12x.VecDocumentVersion documentVersion =
+                new com.foursoft.harness.vec.v12x.VecDocumentVersion();
+        documentVersion.getSpecifications().add(gtps);
+        documentVersion.getSpecifications().add(specification);
+        specification.setParentDocumentVersion(documentVersion);
+    }
+
     private com.foursoft.harness.vec.v12x.VecRobustnessProperties robustness(final String clazz,
                                                                             final String classKey,
-                                                                            final String referenceSystem) {
+                                                                            final String referenceSystem,
+                                                                            final boolean hasRobustness) {
         final com.foursoft.harness.vec.v12x.VecRobustnessProperties robustness =
                 new com.foursoft.harness.vec.v12x.VecRobustnessProperties();
         robustness.setClazz(clazz);
         robustness.setClassKey(classKey);
         robustness.setClassReferenceSystem(referenceSystem);
+        robustness.setHasRobustness(hasRobustness);
         return robustness;
     }
 

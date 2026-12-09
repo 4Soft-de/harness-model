@@ -48,6 +48,9 @@ public abstract class AbstractSpecificationReflectionBasedWrapper extends Reflec
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AbstractSpecificationReflectionBasedWrapper.class);
 
+    /**
+     * The robustness class a sealing class of VEC 1.1 is written with. VEC 1.2 has no literal for it.
+     */
     private static final String SEALING_CLASS = "SealingClass";
 
     private List<VecSealingClass> sealingClasses;
@@ -78,13 +81,43 @@ public abstract class AbstractSpecificationReflectionBasedWrapper extends Reflec
                 LOGGER.debug("There was no VecGeneralTechnicalPartSpecification found!");
                 sealingClasses = new ArrayList<>();
             } else {
-                sealingClasses = gtps.getRobustnessProperties().stream()
-                        .filter(c -> SEALING_CLASS.equalsIgnoreCase(c.getClassKey()))
+                sealingClasses = robustnessPropertiesOfClass(gtps, SEALING_CLASS).stream()
                         .map(this::createVecSealingClass)
                         .collect(Collectors.toCollection(ArrayList::new));
             }
         }
         return sealingClasses;
+    }
+
+    /**
+     * Returns the robustness properties of a class that VEC 1.1 holds in a class of its own, e.g. the sealing
+     * class. VEC 1.2 names the influence in the class and the level in the class key.
+     * <p>
+     * VEC 1.1 can only state that a part has a level of robustness, and requires the level. So an entry that
+     * states that the part is not robust, or that has no level, is skipped with a warning.
+     *
+     * @param gtps  General technical part specification of the part, not {@code null}.
+     * @param clazz Robustness class, compared ignoring the case.
+     * @return The entries of the class that VEC 1.1 can hold.
+     */
+    protected List<VecRobustnessProperties> robustnessPropertiesOfClass(
+            final VecGeneralTechnicalPartSpecification gtps, final String clazz) {
+        final List<VecRobustnessProperties> result = new ArrayList<>();
+        for (final VecRobustnessProperties properties : gtps.getRobustnessProperties()) {
+            if (!clazz.equalsIgnoreCase(properties.getClazz())) {
+                continue;
+            }
+            if (!properties.isHasRobustness()) {
+                LOGGER.warn("Robustness properties {} state that the part has no {}, which VEC 1.1 cannot "
+                                    + "express. They are skipped.", properties.getXmlId(), clazz);
+            } else if (properties.getClassKey() == null) {
+                LOGGER.warn("Robustness properties {} of class {} have no class key, which VEC 1.1 requires. "
+                                    + "They are skipped.", properties.getXmlId(), clazz);
+            } else {
+                result.add(properties);
+            }
+        }
+        return result;
     }
 
     private VecSealingClass createVecSealingClass(final VecRobustnessProperties c) {
