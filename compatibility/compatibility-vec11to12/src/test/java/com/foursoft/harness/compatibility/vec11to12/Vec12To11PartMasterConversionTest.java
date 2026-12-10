@@ -88,6 +88,17 @@ class Vec12To11PartMasterConversionTest {
     }
 
     @Test
+    void schemaCheckCatchesDuplicateIdsAndDanglingReferences() {
+        // The schema check above also covers the xs:IDs: each must be unique and each IDREF must resolve.
+        final SchemaViolations violations = new SchemaViolations(SchemaFactory.getSchema());
+        final String duplicateId = replaceOnce(convertedXml, "id=\"gtps_ring\"", "id=\"dv_ring\"");
+        final String danglingReference = replaceOnce(convertedXml, "id=\"pv_ring\"", "id=\"pv_renamed\"");
+
+        assertThat(violations.of(duplicateId)).anyMatch(violation -> violation.contains("cvc-id.2"));
+        assertThat(violations.of(danglingReference)).anyMatch(violation -> violation.contains("cvc-id.1"));
+    }
+
+    @Test
     void onlyWhatVec113CannotExpressIsLeftOut() {
         final String sourceWritten = new com.foursoft.harness.vec.v12x.VecWriter()
                 .writeToString(readConvertibleSource());
@@ -186,6 +197,11 @@ class Vec12To11PartMasterConversionTest {
                 .filter(partVersion -> partNumber.equals(partVersion.getPartNumber()))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    private String replaceOnce(final String xml, final String target, final String replacement) {
+        assertThat(xml).containsOnlyOnce(target);
+        return xml.replace(target, replacement);
     }
 
 }
