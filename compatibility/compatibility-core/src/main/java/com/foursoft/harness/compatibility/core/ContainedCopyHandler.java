@@ -50,31 +50,47 @@ import java.util.Set;
  * The copy answers with its own xs:ID and hands out copies of what it contains, each with an id derived from
  * its own. Whether a property is contained or referenced is read from the JAXB annotations of the class the
  * copy is an instance of: a property annotated with {@link XmlIDREF} is referenced and stays the object of the
- * model. Everything else is delegated to the wrapper of the copied object. A value set on a contained
- * property is kept in the copy, so that the copied object is not changed.
+ * model. Everything else is delegated to the wrapper of the copied object.
+ * <p>
+ * The copied object is never changed through the copy: a value set on a property of the model is kept in the
+ * copy, whether the property is contained or referenced, and a referenced list is handed out as a list of the
+ * copy, so that adding to it leaves the list of the copied object as it is.
  */
 final class ContainedCopyHandler implements InvocationHandler {
 
     private static final String GET_PREFIX = "get";
+    private static final String IS_PREFIX = "is";
     private static final String SET_PREFIX = "set";
     private static final String GET_XML_ID = "getXmlId";
     private static final String SET_XML_ID = "setXmlId";
 
     /**
-     * Names of the contained properties of a class, lower case and without the accessor prefix.
+     * Whether a property of the model is contained or referenced.
      */
-    private static final ClassValue<Set<String>> CONTAINED_PROPERTIES = new ClassValue<>() {
+    private enum Kind {
+        CONTAINED,
+        REFERENCED
+    }
+
+    /**
+     * The properties of the model of a class, by their name in lower case and without the accessor prefix.
+     */
+    private static final ClassValue<Map<String, Kind>> PROPERTIES = new ClassValue<>() {
         @Override
-        protected Set<String> computeValue(final Class<?> type) {
-            final Set<String> properties = new LinkedHashSet<>();
+        protected Map<String, Kind> computeValue(final Class<?> type) {
+            final Map<String, Kind> properties = new HashMap<>();
             for (Class<?> current = type; current != null && current != Object.class;
                  current = current.getSuperclass()) {
                 for (final Field field : current.getDeclaredFields()) {
-                    if (!Modifier.isStatic(field.getModifiers())
-                            && (field.isAnnotationPresent(XmlElement.class)
-                            || field.isAnnotationPresent(XmlElements.class))
-                            && !field.isAnnotationPresent(XmlIDREF.class)) {
-                        properties.add(field.getName().toLowerCase(Locale.ROOT));
+                    if (Modifier.isStatic(field.getModifiers())) {
+                        continue;
+                    }
+                    final String property = field.getName().toLowerCase(Locale.ROOT);
+                    if (field.isAnnotationPresent(XmlIDREF.class)) {
+                        properties.put(property, Kind.REFERENCED);
+                    } else if (field.isAnnotationPresent(XmlElement.class)
+                            || field.isAnnotationPresent(XmlElements.class)) {
+                        properties.put(property, Kind.CONTAINED);
                     }
                 }
             }
@@ -84,7 +100,10 @@ final class ContainedCopyHandler implements InvocationHandler {
 
     private final WrapperProxyFactory factory;
     private final InvocationHandler delegate;
-    private final Map<String, Object> containedValues = new HashMap<>();
+    /**
+     * Values of the copy, by the name of their property as in {@link #PROPERTIES}.
+     */
+    private final Map<String, Object> values = new HashMap<>();
     private String xmlId;
     private int unnamedCopies;
 
@@ -105,25 +124,56 @@ final class ContainedCopyHandler implements InvocationHandler {
             xmlId = (String) args[0];
             return null;
         }
-        if (parameterCount == 0 && isContained(proxy, name, GET_PREFIX)) {
-            if (!containedValues.containsKey(name)) {
-                containedValues.put(name, copyOf(delegate.invoke(proxy, method, args)));
+        if (parameterCount == 0) {
+            final String property = propertyOf(name, GET_PREFIX, IS_PREFIX);
+            final Kind kind = kindOf(proxy, property);
+            if (kind != null) {
+                if (!values.containsKey(property)) {
+                    values.put(property, valueOfCopy(kind, delegate.invoke(proxy, method, args)));
+                }
+                return values.get(property);
             }
-            return containedValues.get(name);
-        }
-        if (parameterCount == 1 && method.getReturnType() == void.class && isContained(proxy, name, SET_PREFIX)) {
-            containedValues.put(GET_PREFIX + name.substring(SET_PREFIX.length()), args[0]);
-            return null;
+        } else if (parameterCount == 1 && method.getReturnType() == void.class) {
+            final String property = propertyOf(name, SET_PREFIX);
+            if (kindOf(proxy, property) != null) {
+                values.put(property, args[0]);
+                return null;
+            }
         }
         return delegate.invoke(proxy, method, args);
     }
 
-    private boolean isContained(final Object proxy, final String methodName, final String prefix) {
-        if (!methodName.startsWith(prefix) || methodName.length() == prefix.length()) {
-            return false;
+    /**
+     * @return The property the accessor of the given name accesses, in lower case, or {@code null} if the name
+     * starts with none of the given prefixes.
+     */
+    private String propertyOf(final String methodName, final String... prefixes) {
+        for (final String prefix : prefixes) {
+            if (methodName.startsWith(prefix) && methodName.length() > prefix.length()) {
+                return methodName.substring(prefix.length()).toLowerCase(Locale.ROOT);
+            }
         }
-        final String property = methodName.substring(prefix.length()).toLowerCase(Locale.ROOT);
-        return CONTAINED_PROPERTIES.get(ClassUtils.getNonProxyClass(proxy.getClass())).contains(property);
+        return null;
+    }
+
+    private Kind kindOf(final Object proxy, final String property) {
+        return property == null
+                ? null
+                : PROPERTIES.get(ClassUtils.getNonProxyClass(proxy.getClass())).get(property);
+    }
+
+    private Object valueOfCopy(final Kind kind, final Object value) {
+        if (kind == Kind.CONTAINED) {
+            return copyOf(value);
+        }
+        // A referenced object stays the object of the model; only the list holding it belongs to the copy.
+        if (value instanceof final Set<?> set) {
+            return new LinkedHashSet<Object>(set);
+        }
+        if (value instanceof final Collection<?> collection) {
+            return new ArrayList<Object>(collection);
+        }
+        return value;
     }
 
     private Object copyOf(final Object value) {

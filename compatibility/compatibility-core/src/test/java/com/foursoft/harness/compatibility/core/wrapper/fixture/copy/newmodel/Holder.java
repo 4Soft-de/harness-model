@@ -52,6 +52,11 @@ public class Holder {
     protected Part reference;
     @XmlElement(name = "Unnamed")
     protected Unnamed unnamed;
+    @XmlElement(name = "Active")
+    protected Boolean active;
+    @XmlElement(name = "References")
+    @XmlIDREF
+    protected List<Part> references;
 
     public String getXmlId() {
         return xmlId;
@@ -98,6 +103,21 @@ public class Holder {
 
     public void setUnnamed(final Unnamed unnamed) {
         this.unnamed = unnamed;
+    }
+
+    public Boolean isActive() {
+        return active;
+    }
+
+    public void setActive(final Boolean active) {
+        this.active = active;
+    }
+
+    public List<Part> getReferences() {
+        if (references == null) {
+            references = new ArrayList<>();
+        }
+        return references;
     }
 
 }
