@@ -120,9 +120,25 @@ public abstract class AbstractSpecificationReflectionBasedWrapper extends Reflec
         return result;
     }
 
+    /**
+     * Derives the xs:ID of a robustness class of VEC 1.1 that this specification builds from robustness
+     * properties of VEC 1.2. Every specification of a document reads the robustness properties of the same
+     * general technical part specification, so the id is derived from this specification as well as from the
+     * properties, which keeps it unique within the document.
+     *
+     * @param properties Robustness properties the class is built from, not {@code null}.
+     * @param suffix     Name of the VEC 1.1 class, e.g. "SealingClass".
+     * @return The xs:ID of the class.
+     */
+    protected String robustnessClassXmlId(final VecRobustnessProperties properties, final String suffix) {
+        final String propertiesXmlId = properties.getXmlId();
+        return IdCreator.deriveXmlId(getTarget(),
+                                     propertiesXmlId == null ? suffix : propertiesXmlId + "_" + suffix);
+    }
+
     private VecSealingClass createVecSealingClass(final VecRobustnessProperties c) {
         final VecSealingClass sealingClass = new VecSealingClass();
-        sealingClass.setXmlId(IdCreator.deriveXmlId(c, "SealingClass"));
+        sealingClass.setXmlId(robustnessClassXmlId(c, "SealingClass"));
         sealingClass.setClassKey(c.getClassKey());
         sealingClass.setClazz(c.getClazz());
         sealingClass.setClassReferenceSystem(c.getClassReferenceSystem());
