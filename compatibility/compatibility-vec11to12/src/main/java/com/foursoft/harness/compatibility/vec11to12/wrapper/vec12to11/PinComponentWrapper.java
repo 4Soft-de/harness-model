@@ -31,6 +31,8 @@ import com.foursoft.harness.compatibility.core.wrapper.Wraps;
 import com.foursoft.harness.compatibility.vec11to12.util.PinComponentTypeMapping;
 
 import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * Wrapper to wrap {@link com.foursoft.harness.vec.v12x.VecPinComponent}
@@ -61,10 +63,22 @@ public class PinComponentWrapper extends ReflectionBasedWrapper {
                     .map(pinComponentTypeMapping::toVec11)
                     .orElse(null);
         } else if ("setPinComponentType".equals(methodName)) {
-            final String vec12Type = pinComponentTypeMapping.toVec12((String) allArguments[0]);
+            final String vec12Type = pinComponentTypeMapping.toVec12((String) allArguments[0],
+                                                                     signalDirections());
             return super.wrapObject(obj, method, new Object[]{vec12Type});
         }
         return super.wrapObject(obj, method, allArguments);
+    }
+
+    /**
+     * @return The signal directions of the behaviours of the pin, as their literals.
+     */
+    private List<String> signalDirections() {
+        return ((com.foursoft.harness.vec.v12x.VecPinComponent) getTarget()).getBehaviours().stream()
+                .map(com.foursoft.harness.vec.v12x.VecPinComponentBehavior::getSignalDirection)
+                .filter(Objects::nonNull)
+                .map(com.foursoft.harness.vec.v12x.VecSignalDirection::value)
+                .toList();
     }
 
 }
