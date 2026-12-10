@@ -26,7 +26,6 @@
 package com.foursoft.harness.compatibility.vec11to12.wrapper.vec12to11.specification.wireprotection;
 
 import com.foursoft.harness.compatibility.core.Context;
-import com.foursoft.harness.compatibility.core.util.IdCreator;
 import com.foursoft.harness.compatibility.core.wrapper.Wraps;
 import com.foursoft.harness.compatibility.vec11to12.wrapper.vec12to11.specification.AbstractSpecificationReflectionBasedWrapper;
 import com.foursoft.harness.vec.v113.VecAbrasionResistanceClass;
@@ -100,7 +99,7 @@ public class WireProtectionSpecificationWrapper extends AbstractSpecificationRef
         return robustnessPropertiesOfClass(gtps, ABRASION_RESISTANCE).stream()
                 .map(c -> {
                     final VecAbrasionResistanceClass abrasionResistanceClass = new VecAbrasionResistanceClass();
-                    abrasionResistanceClass.setXmlId(IdCreator.deriveXmlId(c, "AbrasionResistanceClass"));
+                    abrasionResistanceClass.setXmlId(robustnessClassXmlId(c, "AbrasionResistanceClass"));
                     abrasionResistanceClass.setClassKey(c.getClassKey());
                     abrasionResistanceClass.setReferenceSystem(c.getClassReferenceSystem());
                     return abrasionResistanceClass;

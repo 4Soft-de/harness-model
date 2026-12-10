@@ -31,6 +31,7 @@ import com.foursoft.harness.vec.v113.VecPrimaryPartType;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -133,6 +134,33 @@ class Vec12To11RemodelledPropertiesTest {
     }
 
     @Test
+    void robustnessClassesOfSeveralSpecificationsOfADocumentHaveDistinctIds() {
+        final com.foursoft.harness.vec.v12x.VecGrommetSpecification firstGrommet =
+                specification(new com.foursoft.harness.vec.v12x.VecGrommetSpecification(), "GROMMET_1");
+        final com.foursoft.harness.vec.v12x.VecGrommetSpecification secondGrommet =
+                specification(new com.foursoft.harness.vec.v12x.VecGrommetSpecification(), "GROMMET_2");
+        final com.foursoft.harness.vec.v12x.VecWireProtectionSpecification firstProtection =
+                specification(new com.foursoft.harness.vec.v12x.VecWireProtectionSpecification(), "PROTECTION_1");
+        final com.foursoft.harness.vec.v12x.VecWireProtectionSpecification secondProtection =
+                specification(new com.foursoft.harness.vec.v12x.VecWireProtectionSpecification(), "PROTECTION_2");
+        // Every specification of the document reads the robustness properties of the one GTPS.
+        inDocumentWith(List.of(firstGrommet, secondGrommet, firstProtection, secondProtection),
+                       List.of(robustness("SEALING", "SealingClass", "IP67"),
+                               robustness("ABRASION", "AbrasionResistance", "B")));
+
+        final List<String> xmlIds = Stream.of(
+                        sealingClassIds(firstGrommet), sealingClassIds(secondGrommet),
+                        abrasionResistanceClassIds(firstProtection), abrasionResistanceClassIds(secondProtection))
+                .flatMap(List::stream)
+                .toList();
+
+        assertThat(xmlIds).containsExactly("GROMMET_1_SEALING_SealingClass",
+                                           "GROMMET_2_SEALING_SealingClass",
+                                           "PROTECTION_1_ABRASION_AbrasionResistanceClass",
+                                           "PROTECTION_2_ABRASION_AbrasionResistanceClass");
+    }
+
+    @Test
     void zoneOfABuildingBlockIsItsTopologyZoneUntilSetOtherwise() {
         final com.foursoft.harness.vec.v12x.VecTopologyZone topologyZone =
                 new com.foursoft.harness.vec.v12x.VecTopologyZone();
@@ -207,14 +235,36 @@ class Vec12To11RemodelledPropertiesTest {
 
     private void inDocumentWith(final com.foursoft.harness.vec.v12x.VecSpecification specification,
                                 final com.foursoft.harness.vec.v12x.VecRobustnessProperties... robustness) {
+        inDocumentWith(List.of(specification), List.of(robustness));
+    }
+
+    private void inDocumentWith(final List<com.foursoft.harness.vec.v12x.VecSpecification> specifications,
+                                final List<com.foursoft.harness.vec.v12x.VecRobustnessProperties> robustness) {
         final com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification gtps =
                 new com.foursoft.harness.vec.v12x.VecGeneralTechnicalPartSpecification();
-        gtps.getRobustnessProperties().addAll(List.of(robustness));
+        gtps.getRobustnessProperties().addAll(robustness);
         final com.foursoft.harness.vec.v12x.VecDocumentVersion documentVersion =
                 new com.foursoft.harness.vec.v12x.VecDocumentVersion();
         documentVersion.getSpecifications().add(gtps);
-        documentVersion.getSpecifications().add(specification);
-        specification.setParentDocumentVersion(documentVersion);
+        for (final com.foursoft.harness.vec.v12x.VecSpecification specification : specifications) {
+            documentVersion.getSpecifications().add(specification);
+            specification.setParentDocumentVersion(documentVersion);
+        }
+    }
+
+    private <T extends com.foursoft.harness.vec.v12x.VecSpecification> T specification(final T specification,
+                                                                                       final String xmlId) {
+        specification.setXmlId(xmlId);
+        return specification;
+    }
+
+    private com.foursoft.harness.vec.v12x.VecRobustnessProperties robustness(final String xmlId,
+                                                                            final String clazz,
+                                                                            final String classKey) {
+        final com.foursoft.harness.vec.v12x.VecRobustnessProperties robustness =
+                robustness(clazz, classKey, "ISO 20653", true);
+        robustness.setXmlId(xmlId);
+        return robustness;
     }
 
     private com.foursoft.harness.vec.v12x.VecRobustnessProperties robustness(final String clazz,
@@ -228,6 +278,21 @@ class Vec12To11RemodelledPropertiesTest {
         robustness.setClassReferenceSystem(referenceSystem);
         robustness.setHasRobustness(hasRobustness);
         return robustness;
+    }
+
+    private List<String> sealingClassIds(final com.foursoft.harness.vec.v12x.VecGrommetSpecification source) {
+        final com.foursoft.harness.vec.v113.VecGrommetSpecification downgraded = proxy(source);
+        return downgraded.getSealingClasses().stream()
+                .map(com.foursoft.harness.vec.v113.VecSealingClass::getXmlId)
+                .toList();
+    }
+
+    private List<String> abrasionResistanceClassIds(
+            final com.foursoft.harness.vec.v12x.VecWireProtectionSpecification source) {
+        final com.foursoft.harness.vec.v113.VecWireProtectionSpecification downgraded = proxy(source);
+        return downgraded.getAbrasionResistanceClasses().stream()
+                .map(com.foursoft.harness.vec.v113.VecAbrasionResistanceClass::getXmlId)
+                .toList();
     }
 
     private <T> T proxy(final Object source) {
