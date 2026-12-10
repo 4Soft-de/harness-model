@@ -78,7 +78,8 @@ class Vec11To12PinComponentTypeTest {
 
     @Test
     void settingAPinComponentTypeOfVec11WritesTheLiteralOfVec12() {
-        final com.foursoft.harness.vec.v12x.VecPinComponent source = new com.foursoft.harness.vec.v12x.VecPinComponent();
+        final com.foursoft.harness.vec.v12x.VecPinComponent source =
+                new com.foursoft.harness.vec.v12x.VecPinComponent();
         final com.foursoft.harness.vec.v113.VecPinComponent downgraded = proxy(source);
 
         downgraded.setPinComponentType("Not connected");
@@ -105,6 +106,46 @@ class Vec11To12PinComponentTypeTest {
     }
 
     @ParameterizedTest
+    @CsvSource({
+            "In, PowerSupply",
+            "In In, PowerSupply",
+            "Out, PowerDistribution",
+            "InOut, PowerDistribution",
+            "In Out, PowerDistribution"
+    })
+    void upgradeReadsPowerBySignalDirectionsOfThePin(final String directions, final String vec12Type) {
+        // A PowerSupply pin always has the direction In; any other direction makes the pin distribute power.
+        final com.foursoft.harness.vec.v113.VecPinComponent source =
+                new com.foursoft.harness.vec.v113.VecPinComponent();
+        source.setPinComponentType("Power");
+        for (final String direction : directions.split(" ")) {
+            final com.foursoft.harness.vec.v113.VecPinComponentBehavior behaviour =
+                    new com.foursoft.harness.vec.v113.VecPinComponentBehavior();
+            behaviour.setSignalDirection(com.foursoft.harness.vec.v113.VecSignalDirection.fromValue(direction));
+            source.getBehaviours().add(behaviour);
+        }
+
+        final com.foursoft.harness.vec.v12x.VecPinComponent upgraded = proxy(source);
+
+        assertThat(upgraded.getPinComponentType()).isEqualTo(vec12Type);
+    }
+
+    @Test
+    void settingPowerOnADowngradedPinWritesTheLiteralOfItsSignalDirection() {
+        final com.foursoft.harness.vec.v12x.VecPinComponentBehavior behaviour =
+                new com.foursoft.harness.vec.v12x.VecPinComponentBehavior();
+        behaviour.setSignalDirection(com.foursoft.harness.vec.v12x.VecSignalDirection.OUT);
+        final com.foursoft.harness.vec.v12x.VecPinComponent source =
+                new com.foursoft.harness.vec.v12x.VecPinComponent();
+        source.getBehaviours().add(behaviour);
+        final com.foursoft.harness.vec.v113.VecPinComponent downgraded = proxy(source);
+
+        downgraded.setPinComponentType("Power");
+
+        assertThat(source.getPinComponentType()).isEqualTo("PowerDistribution");
+    }
+
+    @ParameterizedTest
     @EnumSource(com.foursoft.harness.vec.v113.VecPinComponentType.class)
     void upgradeWritesEveryLiteralOfVec11AsALiteralOfVec12(
             final com.foursoft.harness.vec.v113.VecPinComponentType vec11Type) {
@@ -116,7 +157,8 @@ class Vec11To12PinComponentTypeTest {
 
     @Test
     void settingAPinComponentTypeOfVec12WritesTheLiteralOfVec11() {
-        final com.foursoft.harness.vec.v113.VecPinComponent source = new com.foursoft.harness.vec.v113.VecPinComponent();
+        final com.foursoft.harness.vec.v113.VecPinComponent source =
+                new com.foursoft.harness.vec.v113.VecPinComponent();
         final com.foursoft.harness.vec.v12x.VecPinComponent upgraded = proxy(source);
 
         upgraded.setPinComponentType("PowerDistribution");
@@ -125,13 +167,15 @@ class Vec11To12PinComponentTypeTest {
     }
 
     private com.foursoft.harness.vec.v113.VecPinComponent downgrade(final String type) {
-        final com.foursoft.harness.vec.v12x.VecPinComponent source = new com.foursoft.harness.vec.v12x.VecPinComponent();
+        final com.foursoft.harness.vec.v12x.VecPinComponent source =
+                new com.foursoft.harness.vec.v12x.VecPinComponent();
         source.setPinComponentType(type);
         return proxy(source);
     }
 
     private com.foursoft.harness.vec.v12x.VecPinComponent upgrade(final String type) {
-        final com.foursoft.harness.vec.v113.VecPinComponent source = new com.foursoft.harness.vec.v113.VecPinComponent();
+        final com.foursoft.harness.vec.v113.VecPinComponent source =
+                new com.foursoft.harness.vec.v113.VecPinComponent();
         source.setPinComponentType(type);
         return proxy(source);
     }

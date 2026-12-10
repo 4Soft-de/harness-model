@@ -26,8 +26,11 @@
 package com.foursoft.harness.compatibility.vec11to12.util;
 
 import com.foursoft.harness.vec.v113.VecPinComponentType;
+import com.foursoft.harness.vec.v113.VecSignalDirection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.Collection;
 
 /**
  * Maps the pin component types between VEC 1.1 and VEC 1.2.
@@ -59,25 +62,42 @@ public final class PinComponentTypeMapping {
     }
 
     /**
-     * @param type Pin component type of VEC 1.1, may be {@code null}.
-     * @return The literal VEC 1.2 uses for it. "Power" becomes "PowerSupply", the more common meaning, with a
-     * warning, as VEC 1.1 does not say whether the pin supplies its own component or distributes power to others.
+     * Maps a pin component type of VEC 1.1 to VEC 1.2. "Power" is resolved by the signal directions of the
+     * behaviours of the pin: a "PowerSupply" pin always has the direction "In", so a pin with a behaviour in another
+     * direction becomes "PowerDistribution", and a pin whose behaviours are all "In" becomes "PowerSupply". A pin
+     * without any direction becomes "PowerSupply" with a warning, as nothing tells supply from distribution.
+     *
+     * @param type             Pin component type of VEC 1.1, may be {@code null}.
+     * @param signalDirections Signal directions of the behaviours of the pin, as their literals ("In", "Out",
+     *                         "InOut"), not {@code null}; a behaviour without direction is left out.
+     * @return The literal VEC 1.2 uses for it.
      */
-    public String toVec12(final String type) {
+    public String toVec12(final String type, final Collection<String> signalDirections) {
         final VecPinComponentType literal = VecPinComponentType.fromValue(type);
         if (literal == null) {
             return type;
         }
         return switch (literal) {
-            case POWER -> {
-                final String powerSupply = com.foursoft.harness.vec.v12x.VecPinComponentType.POWER_SUPPLY.value();
-                LOGGER.warn("Pin component type {} of VEC 1.1 does not distinguish supply from distribution, "
-                                    + "it is converted to {}.", type, powerSupply);
-                yield powerSupply;
-            }
+            case POWER -> powerToVec12(type, signalDirections);
             case NOT_CONNECTED -> com.foursoft.harness.vec.v12x.VecPinComponentType.NOT_CONNECTED.value();
             default -> type;
         };
+    }
+
+    private String powerToVec12(final String type, final Collection<String> signalDirections) {
+        if (signalDirections.isEmpty()) {
+            final String powerSupply = com.foursoft.harness.vec.v12x.VecPinComponentType.POWER_SUPPLY.value();
+            LOGGER.warn("Pin component type {} of VEC 1.1 does not distinguish supply from distribution and the pin "
+                                + "has no signal direction, it is converted to {}.", type, powerSupply);
+            return powerSupply;
+        }
+        final boolean onlyIn = signalDirections.stream().allMatch(VecSignalDirection.IN.value()::equalsIgnoreCase);
+        final com.foursoft.harness.vec.v12x.VecPinComponentType vec12Type = onlyIn
+                ? com.foursoft.harness.vec.v12x.VecPinComponentType.POWER_SUPPLY
+                : com.foursoft.harness.vec.v12x.VecPinComponentType.POWER_DISTRIBUTION;
+        LOGGER.debug("Pin component type {} with the signal directions {} is converted to {}.", type,
+                     signalDirections, vec12Type.value());
+        return vec12Type.value();
     }
 
 }
