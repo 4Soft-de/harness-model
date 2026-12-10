@@ -121,6 +121,38 @@ class ContainedCopyTest {
     }
 
     @Test
+    void booleanSetOnTheCopyIsReadBackFromTheCopy() {
+        source.setActive(true);
+        final com.foursoft.harness.compatibility.core.wrapper.fixture.copy.newmodel.Holder copy =
+                factory.createContainedCopy(source, "COPY");
+
+        copy.setActive(false);
+
+        // The getter of a boolean property starts with "is", its setter with "set".
+        assertThat(copy.isActive()).isFalse();
+        assertThat(source.isActive()).isTrue();
+    }
+
+    @Test
+    void referenceSetOnTheCopyLeavesTheOriginalUntouched() {
+        source.getReferences().add(reference);
+        final com.foursoft.harness.compatibility.core.wrapper.fixture.copy.newmodel.Part other =
+                factory.createProxy(new Part("OTHER"));
+        final com.foursoft.harness.compatibility.core.wrapper.fixture.copy.newmodel.Holder copy =
+                factory.createContainedCopy(source, "COPY");
+
+        copy.setReference(other);
+        copy.getReferences().add(other);
+
+        assertThat(copy.getReference()).isSameAs(other);
+        assertThat(copy.getReferences())
+                .extracting(com.foursoft.harness.compatibility.core.wrapper.fixture.copy.newmodel.Part::getXmlId)
+                .containsExactly("REFERENCE", "OTHER");
+        assertThat(source.getReference()).isSameAs(reference);
+        assertThat(source.getReferences()).containsExactly(reference);
+    }
+
+    @Test
     void copyIsAnObjectOfTheFactoryAndAValueIsNot() {
         final Object copy = factory.createContainedCopy(source, "COPY");
 

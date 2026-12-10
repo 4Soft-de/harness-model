@@ -39,6 +39,8 @@ public class Holder {
     private final List<Part> parts = new ArrayList<>();
     private Part reference;
     private Unnamed unnamed;
+    private Boolean active;
+    private final List<Part> references = new ArrayList<>();
 
     public String getXmlId() {
         return xmlId;
@@ -82,6 +84,18 @@ public class Holder {
 
     public void setUnnamed(final Unnamed unnamed) {
         this.unnamed = unnamed;
+    }
+
+    public Boolean isActive() {
+        return active;
+    }
+
+    public void setActive(final Boolean active) {
+        this.active = active;
+    }
+
+    public List<Part> getReferences() {
+        return references;
     }
 
 }
