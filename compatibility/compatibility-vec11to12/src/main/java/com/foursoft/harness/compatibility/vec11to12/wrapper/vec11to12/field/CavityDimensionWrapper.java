@@ -74,7 +74,7 @@ public class CavityDimensionWrapper {
                 .map(context.getWrapperProxyFactory()::createProxy)
                 .filter(VecNumericalValue.class::isInstance)
                 .map(VecNumericalValue.class::cast)
-                .map(CavityDimensionWrapper::createSize)
+                .map(this::createSize)
                 .orElse(null);
     }
 
@@ -109,16 +109,14 @@ public class CavityDimensionWrapper {
         return diameter;
     }
 
-    private static VecSize createSize(final VecNumericalValue vecNumericalValue) {
-        final String xmlId = IdCreator.generateXmlId(VecNumericalValue.class);
-        vecNumericalValue.setXmlId(xmlId);
-
-        final VecSize tempVecSize = new VecSize();
-        tempVecSize.setHeight(vecNumericalValue);
-        tempVecSize.setWidth(WrapperUtils.copyVec12xNumericalValue(vecNumericalValue));
-        final String generateXmlId = IdCreator.generateXmlId(tempVecSize);
-        tempVecSize.setXmlId(generateXmlId);
-        return tempVecSize;
+    private VecSize createSize(final VecNumericalValue diameter) {
+        // The diameter keeps its id: VEC 1.2 writes it as the height of the dimension only.
+        final VecSize size = new VecSize();
+        size.setXmlId(IdCreator.deriveXmlId(target, "CavityDimension"));
+        size.setHeight(diameter);
+        size.setWidth(WrapperUtils.copyVec12xNumericalValue(diameter,
+                                                            IdCreator.deriveXmlId(target, "CavityDimension_Width")));
+        return size;
     }
 
 }

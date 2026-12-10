@@ -28,8 +28,14 @@ package com.foursoft.harness.compatibility.vec11to12.wrapper.vec12to11;
 import com.foursoft.harness.compatibility.core.CompatibilityContext;
 import com.foursoft.harness.compatibility.core.wrapper.ReflectionBasedWrapper;
 import com.foursoft.harness.compatibility.core.wrapper.Wraps;
+import com.foursoft.harness.vec.v113.VecSpecification;
+import com.foursoft.harness.vec.v12x.VecWireReceptionSpecification;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Wrapper to wrap {@link com.foursoft.harness.vec.v12x.VecDocumentVersion}
@@ -37,6 +43,10 @@ import java.lang.reflect.Method;
  */
 @Wraps(com.foursoft.harness.vec.v12x.VecDocumentVersion.class)
 public class DocumentVersionWrapper extends ReflectionBasedWrapper {
+
+    private final WireReceptionPlacement placement = new WireReceptionPlacement();
+
+    private List<VecSpecification> specifications;
 
     /**
      * Creates this wrapper.
@@ -50,17 +60,50 @@ public class DocumentVersionWrapper extends ReflectionBasedWrapper {
 
     @Override
     protected Object wrapObject(final Object obj, final Method method, final Object[] allArguments) throws Throwable {
+        if ("getSpecifications".equals(method.getName())) {
+            // Created once, so that repeated calls return the same, modifiable list.
+            if (specifications == null) {
+                specifications = createSpecifications();
+            }
+            return specifications;
+        }
         if ("getSpecificationsWithType".equals(method.getName())) {
             final Class<?> vec11xClass = (Class<?>) allArguments[0];
             final Class<?> vec12xClass = getContext().getClassMapper().map(vec11xClass);
+            if (vec12xClass == null) {
+                // The requested class does not exist in the wrapped version, so there are no such objects.
+                return new ArrayList<>();
+            }
             return wrapList("getSpecificationsWithType", vec11xClass, vec12xClass);
         } else if ("getSpecificationWithType".equals(method.getName())) {
             final Class<?> vec11xClass = (Class<?>) allArguments[0];
             final Class<?> vec12xClass = getContext().getClassMapper().map(vec11xClass);
+            if (vec12xClass == null) {
+                // The requested class does not exist in the wrapped version, so there are no such objects.
+                return Optional.empty();
+            }
             return wrapOptional("getSpecificationWithType", vec11xClass, vec12xClass);
         }
 
         return super.wrapObject(obj, method, allArguments);
+    }
+
+    /**
+     * VEC 1.2 references the wire reception specification of a wire end accessory specification, VEC 1.1
+     * contains it there. Listing it in the document as well would write it twice, with the same id. So a wire
+     * reception specification that is written inside its accessory specification (see
+     * {@link WireReceptionPlacement}) is left out of the document.
+     */
+    private List<VecSpecification> createSpecifications() {
+        final com.foursoft.harness.vec.v12x.VecDocumentVersion document =
+                (com.foursoft.harness.vec.v12x.VecDocumentVersion) getTarget();
+        return getResultList("getSpecifications", com.foursoft.harness.vec.v12x.VecSpecification.class).stream()
+                .filter(specification -> !(specification instanceof final VecWireReceptionSpecification reception
+                        && placement.isWrittenInsideItsAccessory(reception, document)))
+                .map(getContext().getWrapperProxyFactory()::createProxy)
+                .filter(VecSpecification.class::isInstance)
+                .map(VecSpecification.class::cast)
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
 }

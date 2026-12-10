@@ -73,7 +73,7 @@ class Vec11To12StripeSpecificationWrapperTest extends AbstractBaseWrapperTest {
                     );
 
             final VecNumericalValue copiedValue =
-                    WrapperUtils.copyVec12xNumericalValue(stripeSpecification.getThickness());
+                    WrapperUtils.copyVec12xNumericalValue(stripeSpecification.getThickness(), "THICKNESS");
             copiedValue.setValueComponent(3.1);
             stripeSpecification.setThickness(copiedValue);
 
