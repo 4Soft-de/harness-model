@@ -5,12 +5,22 @@ updates:
     # Look for the pom.xml in the root folder
     directory: "/"
     schedule:
-      # Daily Updates (time can be set via. `time: "02:00"` under `interval`)
-      interval: "daily"
+      interval: "weekly"
+    # Minor and patch updates come as one pull request per week; major updates keep their own pull request,
+    # since they usually need changes of their own
+    groups:
+      maven-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "daily"
+      interval: "monthly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
 
 # Full reference: https://docs.github.com/en/free-pro-team@latest/github/administering-a-repository/configuration-options-for-dependency-updates#configuration-options-for-dependabotyml
