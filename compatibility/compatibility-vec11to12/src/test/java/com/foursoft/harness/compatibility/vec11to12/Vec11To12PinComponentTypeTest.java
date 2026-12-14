@@ -35,8 +35,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * VEC 1.2 split the pin component type "Power" into "PowerSupply" and "PowerDistribution" and renamed
- * "Not connected" to "NotConnected" (KBLFRM-799). The strict schema of each version only accepts its own literals,
- * so a pin component type is converted to the literal of the version it is read in.
+ * "Not connected" to "NotConnected" (KBLFRM-799). A pin component type is converted to the literal of the version it
+ * is read in, except the power literals of VEC 1.2: VEC 1.1 keeps them as values of its open enumeration, as "Power"
+ * could not tell a distributing pin with the signal direction "In" from a supplying one.
  */
 class Vec11To12PinComponentTypeTest {
 
@@ -47,11 +48,11 @@ class Vec11To12PinComponentTypeTest {
             "Switch, Switch",
             "Coil, Coil",
             "Ground, Ground",
-            "PowerSupply, Power",
-            "PowerDistribution, Power",
+            "PowerSupply, PowerSupply",
+            "PowerDistribution, PowerDistribution",
             "Signal, Signal",
             "NotConnected, Not connected",
-            "powerdistribution, Power",
+            "notconnected, Not connected",
             "Custom, Custom"
     })
     void downgradeReadsThePinComponentTypeWithTheLiteralOfVec11(final String vec12Type, final String vec11Type) {
@@ -61,8 +62,9 @@ class Vec11To12PinComponentTypeTest {
     }
 
     @ParameterizedTest
-    @EnumSource(com.foursoft.harness.vec.v12x.VecPinComponentType.class)
-    void downgradeWritesEveryLiteralOfVec12AsALiteralOfVec11(
+    @EnumSource(value = com.foursoft.harness.vec.v12x.VecPinComponentType.class,
+            mode = EnumSource.Mode.EXCLUDE, names = {"POWER_SUPPLY", "POWER_DISTRIBUTION"})
+    void downgradeWritesEveryLiteralOfVec12ButThePowerLiteralsAsALiteralOfVec11(
             final com.foursoft.harness.vec.v12x.VecPinComponentType vec12Type) {
         final com.foursoft.harness.vec.v113.VecPinComponent downgraded = downgrade(vec12Type.value());
 
@@ -76,15 +78,20 @@ class Vec11To12PinComponentTypeTest {
         assertThat(downgrade(null).getPinComponentType()).isNull();
     }
 
-    @Test
-    void settingAPinComponentTypeOfVec11WritesTheLiteralOfVec12() {
+    @ParameterizedTest
+    @CsvSource({
+            "Not connected, NotConnected",
+            "PowerDistribution, PowerDistribution"
+    })
+    void settingAPinComponentTypeOnADowngradedPinWritesTheLiteralOfVec12(final String vec11Type,
+                                                                         final String vec12Type) {
         final com.foursoft.harness.vec.v12x.VecPinComponent source =
                 new com.foursoft.harness.vec.v12x.VecPinComponent();
         final com.foursoft.harness.vec.v113.VecPinComponent downgraded = proxy(source);
 
-        downgraded.setPinComponentType("Not connected");
+        downgraded.setPinComponentType(vec11Type);
 
-        assertThat(source.getPinComponentType()).isEqualTo("NotConnected");
+        assertThat(source.getPinComponentType()).isEqualTo(vec12Type);
     }
 
     @ParameterizedTest
@@ -131,6 +138,22 @@ class Vec11To12PinComponentTypeTest {
     }
 
     @Test
+    void upgradeKeepsADistributingPinWithTheSignalDirectionIn() {
+        // A relay takes the power it distributes in through such a pin; "Power" would come back as PowerSupply.
+        final com.foursoft.harness.vec.v113.VecPinComponentBehavior behaviour =
+                new com.foursoft.harness.vec.v113.VecPinComponentBehavior();
+        behaviour.setSignalDirection(com.foursoft.harness.vec.v113.VecSignalDirection.IN);
+        final com.foursoft.harness.vec.v113.VecPinComponent source =
+                new com.foursoft.harness.vec.v113.VecPinComponent();
+        source.setPinComponentType("PowerDistribution");
+        source.getBehaviours().add(behaviour);
+
+        final com.foursoft.harness.vec.v12x.VecPinComponent upgraded = proxy(source);
+
+        assertThat(upgraded.getPinComponentType()).isEqualTo("PowerDistribution");
+    }
+
+    @Test
     void settingPowerOnADowngradedPinWritesTheLiteralOfItsSignalDirection() {
         final com.foursoft.harness.vec.v12x.VecPinComponentBehavior behaviour =
                 new com.foursoft.harness.vec.v12x.VecPinComponentBehavior();
@@ -155,15 +178,20 @@ class Vec11To12PinComponentTypeTest {
                 .isNotNull();
     }
 
-    @Test
-    void settingAPinComponentTypeOfVec12WritesTheLiteralOfVec11() {
+    @ParameterizedTest
+    @CsvSource({
+            "NotConnected, Not connected",
+            "PowerDistribution, PowerDistribution"
+    })
+    void settingAPinComponentTypeOnAnUpgradedPinWritesTheLiteralOfVec11(final String vec12Type,
+                                                                        final String vec11Type) {
         final com.foursoft.harness.vec.v113.VecPinComponent source =
                 new com.foursoft.harness.vec.v113.VecPinComponent();
         final com.foursoft.harness.vec.v12x.VecPinComponent upgraded = proxy(source);
 
-        upgraded.setPinComponentType("PowerDistribution");
+        upgraded.setPinComponentType(vec12Type);
 
-        assertThat(source.getPinComponentType()).isEqualTo("Power");
+        assertThat(source.getPinComponentType()).isEqualTo(vec11Type);
     }
 
     private com.foursoft.harness.vec.v113.VecPinComponent downgrade(final String type) {

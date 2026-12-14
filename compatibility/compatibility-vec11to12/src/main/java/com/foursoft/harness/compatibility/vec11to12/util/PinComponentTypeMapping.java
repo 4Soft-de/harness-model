@@ -38,6 +38,10 @@ import java.util.Collection;
  * VEC 1.2 split the literal "Power" into "PowerSupply" and "PowerDistribution" and renamed "Not connected" to
  * "NotConnected". The pin component type is an open enumeration in both versions, so any other value, including
  * one that neither version defines, is kept as it is.
+ * <p>
+ * The power literals of VEC 1.2 are kept in VEC 1.1 instead of being merged into "Power". VEC 1.1 accepts them
+ * as values of its open enumeration, and only they keep supply and distribution apart: a distributing pin may have
+ * the signal direction "In" as well, so a reader that upgrades "Power" again could not tell it from a supplying one.
  */
 public final class PinComponentTypeMapping {
 
@@ -45,20 +49,13 @@ public final class PinComponentTypeMapping {
 
     /**
      * @param type Pin component type of VEC 1.2, may be {@code null}.
-     * @return The literal VEC 1.1 uses for it. Both power literals become "Power", as VEC 1.1 cannot tell a
-     * supplying from a distributing pin.
+     * @return The literal VEC 1.1 uses for it, or the given value if VEC 1.1 has no literal of the same meaning.
      */
     public String toVec11(final String type) {
-        final com.foursoft.harness.vec.v12x.VecPinComponentType literal =
-                com.foursoft.harness.vec.v12x.VecPinComponentType.fromValue(type);
-        if (literal == null) {
-            return type;
-        }
-        return switch (literal) {
-            case POWER_SUPPLY, POWER_DISTRIBUTION -> VecPinComponentType.POWER.value();
-            case NOT_CONNECTED -> VecPinComponentType.NOT_CONNECTED.value();
-            default -> type;
-        };
+        return com.foursoft.harness.vec.v12x.VecPinComponentType.fromValue(type)
+                == com.foursoft.harness.vec.v12x.VecPinComponentType.NOT_CONNECTED
+                ? VecPinComponentType.NOT_CONNECTED.value()
+                : type;
     }
 
     /**
