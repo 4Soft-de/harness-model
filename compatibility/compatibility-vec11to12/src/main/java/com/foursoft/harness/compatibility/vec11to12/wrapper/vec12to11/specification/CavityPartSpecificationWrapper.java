@@ -87,7 +87,7 @@ public class CavityPartSpecificationWrapper extends AbstractSpecificationReflect
         }
         final VecSize vecSize = vecSizes.get(0);
         final VecValueRange diameter = new VecValueRange();
-        diameter.setXmlId(IdCreator.generateXmlId(VecValueRange.class));
+        diameter.setXmlId(IdCreator.deriveXmlId(getTarget(), "CavityDiameter"));
         Optional.of(vecSize.getHeight())
                 .ifPresentOrElse(height -> setValues(diameter, height),
                                  () -> setValues(diameter, vecSize.getWidth()));
@@ -99,7 +99,6 @@ public class CavityPartSpecificationWrapper extends AbstractSpecificationReflect
         if (numericalValue == null) {
             return;
         }
-        diameter.setXmlId(IdCreator.generateXmlId(VecValueRange.class));
         diameter.setMinimum(numericalValue.getValueComponent());
         diameter.setMaximum(numericalValue.getValueComponent());
         diameter.setUnitComponent(numericalValue.getUnitComponent());

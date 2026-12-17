@@ -57,4 +57,27 @@ public final class IdCreator {
         return String.join("_", "new", clazz.getSimpleName(), UUID.randomUUID().toString());
     }
 
+    /**
+     * Derives the id of an object a conversion creates from the id of the object it belongs to, so that
+     * converting the same document twice gives the same ids.
+     *
+     * @param owner  Object of the model the created object belongs to, with a {@code getXmlId()} accessor.
+     * @param suffix Names the created object within its owner, unique for the owner (e.g. the property, and the
+     *               position if the property holds several objects).
+     * @return {@code <id of the owner>_<suffix>}, or a generated id (see {@link #generateXmlId(Class)}) if the
+     * owner has no id.
+     * @throws IllegalArgumentException If the owner has no {@code getXmlId()} accessor.
+     */
+    public static String deriveXmlId(final Object owner, final String suffix) {
+        final Object ownerXmlId;
+        try {
+            ownerXmlId = owner.getClass().getMethod("getXmlId").invoke(owner);
+        } catch (final ReflectiveOperationException e) {
+            throw new IllegalArgumentException(owner.getClass().getName() + " has no readable xs:ID.", e);
+        }
+        return ownerXmlId == null
+                ? String.join("_", "new", suffix, UUID.randomUUID().toString())
+                : ownerXmlId + "_" + suffix;
+    }
+
 }
