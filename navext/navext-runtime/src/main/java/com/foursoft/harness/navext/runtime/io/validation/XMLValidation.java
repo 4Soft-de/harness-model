@@ -43,6 +43,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * A helper class to validate a given xml string against an XSD schema.
@@ -50,6 +52,9 @@ import java.util.function.Consumer;
  * All found errors can be returned in a collection or as a method throwing an exception in case there are errors.
  */
 public final class XMLValidation {
+
+    private static final Pattern XML_DECLARATION_ENCODING = Pattern.compile(
+            "^\\s*<\\?xml[^>]*?encoding\\s*=\\s*['\"]([^'\"]+)['\"][^>]*\\?>", Pattern.CASE_INSENSITIVE);
 
     private final Schema schema;
 
@@ -81,7 +86,10 @@ public final class XMLValidation {
     }
 
     /**
-     * Validates the given UTF-8 encoded XML string against the stored {@link Schema}.
+     * Validates the given XML string against the stored {@link Schema}.
+     * <p>
+     * The string is handed to the parser in the encoding declared in its XML declaration
+     * (e.g. {@code <?xml version="1.0" encoding="ISO-8859-1"?>}), or in UTF-8 if none (or an unknown one) is declared.
      *
      * @param xmlContent Contents of an XML file which should be validated.
      * @return Possibly-empty Collection with {@link ErrorLocation validation error}s.
@@ -90,7 +98,7 @@ public final class XMLValidation {
      */
     public Collection<ErrorLocation> validateXML(final String xmlContent) throws XMLIOException {
         final LogValidator validator = createValidator();
-        final InputStream inputStream = toInputStream(xmlContent, StandardCharsets.UTF_8);
+        final InputStream inputStream = toInputStream(xmlContent, declaredCharset(xmlContent));
         final Source inputSource = new StreamSource(inputStream);
 
         try {
@@ -123,7 +131,10 @@ public final class XMLValidation {
 
         final String xmlContent;
         try {
-            xmlContent = Files.readString(xmlFilePath);
+            final byte[] bytes = Files.readAllBytes(xmlFilePath);
+            final String decoded = new String(bytes, detectCharset(bytes));
+            // Drop a byte order mark; the encoding is re-derived from the XML declaration later on.
+            xmlContent = decoded.startsWith("\uFEFF") ? decoded.substring(1) : decoded;
         } catch (final IOException e) {
             final String errorMsg = String.format("IOException occurred when trying to validate file '%s'.",
                                                   xmlFilePath);
@@ -169,6 +180,37 @@ public final class XMLValidation {
 
             throw new XmlValidationException("Schema validation failed! " + additionalInformation);
         }
+    }
+
+    /**
+     * Determines the encoding of the given XML bytes from a byte order mark or the XML declaration.
+     * Falls back to UTF-8.
+     */
+    private static Charset detectCharset(final byte[] bytes) {
+        if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xEF && (bytes[1] & 0xFF) == 0xBB && (bytes[2] & 0xFF) == 0xBF) {
+            return StandardCharsets.UTF_8;
+        }
+        if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xFF) == 0xFF) {
+            return StandardCharsets.UTF_16BE;
+        }
+        if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xFE) {
+            return StandardCharsets.UTF_16LE;
+        }
+        // The XML declaration is ASCII compatible, so ISO-8859-1 decoding of the head is safe.
+        final String head = new String(bytes, 0, Math.min(bytes.length, 256), StandardCharsets.ISO_8859_1);
+        return declaredCharset(head);
+    }
+
+    private static Charset declaredCharset(final String xml) {
+        final Matcher matcher = XML_DECLARATION_ENCODING.matcher(xml);
+        if (matcher.find()) {
+            try {
+                return Charset.forName(matcher.group(1));
+            } catch (final IllegalArgumentException e) {
+                // Unknown encoding: let the XML parser report it.
+            }
+        }
+        return StandardCharsets.UTF_8;
     }
 
     private static InputStream toInputStream(final String input, final Charset charset) {
