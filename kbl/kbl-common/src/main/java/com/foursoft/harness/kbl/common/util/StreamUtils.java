@@ -49,9 +49,10 @@ public final class StreamUtils {
     /**
      * Returns an optional if the list was empty or contained one element.
      * <p>
-     * If the list contains more than one element, a log-error statement is
-     * created with the calling stacktrace attached. In this case the first
-     * element is taken.
+     * If the list contains more than one element, the first element is taken. If
+     * {@link org.slf4j.Logger#isDebugEnabled()} is {@code true}, a debug log entry
+     * with the calling stacktrace attached is fired in this case; otherwise
+     * nothing is logged.
      */
     public static <T> Collector<T, List<T>, Optional<T>> findOneOrNone() {
         return Collector.of(ArrayList::new, List::add, (left, right) -> {
@@ -61,15 +62,9 @@ public final class StreamUtils {
             if (list.isEmpty()) {
                 return Optional.empty();
             }
-            if (list.size() > 1) {
-                final String message =
-                        "Did find more than one element in list; will choose first one. All elements: {}";
-                if (LOGGER.isDebugEnabled()) {
-                    LOGGER.debug(message, list, new IllegalArgumentException("To many elements"));
-                } else {
-                    LOGGER.debug(message, list);
-                }
-                return Optional.ofNullable(list.get(0));
+            if (list.size() > 1 && LOGGER.isDebugEnabled()) {
+                LOGGER.debug("Did find more than one element in list; will choose first one. All elements: {}",
+                             list, new IllegalArgumentException("Too many elements found in list."));
             }
             return Optional.ofNullable(list.get(0));
         });
